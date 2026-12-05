@@ -202,7 +202,7 @@
     const parts = [row.section === "direct" ? "Direct" : row.section === "group" ? "Group" : "Indirect", row.type];
     if (row.minutes != null) parts.push(`${row.minutes} 分`);
     if (row.start) parts.push(`${row.start}–${row.end}`);
-    if (row.group) parts.push(`${row.group}／${row.group_size} 人`);
+    if (row.group) parts.push(row.group_size ? `${row.group}／${row.group_size} 人` : row.group);
     return parts.join(" · ");
   }
 

@@ -180,7 +180,7 @@
     }
     if (row.group) {
       pick(entry.combo_GroupId, row.group.replace(/^group\s+/i, ""), "Group");
-      put(entry.group_size, String(row.group_size));
+      if (row.group_size) put(entry.group_size, String(row.group_size)); // none for a student who did not come
     }
     if (row.start) put(entry.fld_time_start, row.start);
     if (row.end) put(entry.fld_time_end, row.end);
@@ -332,7 +332,7 @@
   function fileText(row, field) {
     if (!row) return "";
     if (field === "group") return row.group ? row.group.replace(/^group\s+/i, "") : "";
-    if (field === "group_size") return row.group ? String(row.group_size ?? "") : "";
+    if (field === "group_size") return row.group && row.group_size ? String(row.group_size) : "";
     return row[field] == null ? "" : String(row[field]);
   }
   const same = (field, a, b) => (["minutes", "group_size"].includes(field)
@@ -380,7 +380,9 @@
       return {label: `${SECTIONS[base.section]} · ${base.type}`, only: !entry ? "file" : !row ? "ace" : "",
         fields: FIELDS.map(([field, name]) => {
           const file = fileText(row, field), ace = entry ? String(entry[field] ?? "") : "";
-          return {name, ace, file, differs: !same(field, file, ace)};
+          // A Group Size the file leaves blank (a student who did not come) is ACE's to keep.
+          const ignored = field === "group_size" && !file;
+          return {name, ace, file, differs: !ignored && !same(field, file, ace)};
         }).filter((f) => f.ace.trim() || f.file.trim())};
     });
   }

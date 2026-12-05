@@ -149,10 +149,19 @@ def test_a_group_plan_student_s_evaluation_stays_in_direct_time():
     assert (main.section, main.comments_on_log) == ("direct", "Comments.")
 
 
-def test_a_group_plan_student_s_one_to_one_therapy_is_a_group_of_its_own():
+def test_a_group_plan_student_s_one_to_one_therapy_joins_the_group_of_its_time():
     records = [chart(1, mode="group"), chart(2, mode="group"), chart(3)]
-    assert group_names(records, {3: True}) == {1: ("Group A", 2, False), 2: ("Group A", 2, False),
-                                               3: ("Group B", 1, True)}
+    assert group_names(records, {3: True}) == {1: ("Group A", 3, False), 2: ("Group A", 3, False),
+                                               3: ("Group A", 3, False)}
+
+
+def test_a_group_plan_student_s_one_to_one_therapy_alone_at_its_time_is_a_group_of_one():
+    assert group_names([chart(1, mode="group", start="09:00"), chart(3)], {3: True})[3] == ("Group B", 1, True)
+
+
+def test_an_individual_type_student_at_the_same_time_is_in_no_group():
+    records = [chart(1, mode="group"), chart(2)]
+    assert group_names(records, {2: False}) == {1: ("Group A", 1, True)}
 
 
 def test_an_individual_plan_student_s_one_to_one_therapy_forms_no_group():
@@ -162,7 +171,8 @@ def test_an_individual_plan_student_s_one_to_one_therapy_forms_no_group():
 def test_the_only_group_student_who_came_was_held_alone():
     records = [chart(1, mode="group"), chart(2, "Unavailable Student", mode="group"),
                chart(3, "Absent Student", mode="group")]
-    assert group_names(records) == {1: ("Group A", 1, True), 2: ("Group A", 1, False), 3: ("Group A", 1, False)}
+    # Group Size only on the chart of the student who came; the others get none.
+    assert group_names(records) == {1: ("Group A", 1, True), 2: ("Group A", 0, False), 3: ("Group A", 0, False)}
 
 
 def test_a_group_therapy_held_alone_takes_no_ma_billing():
@@ -170,9 +180,9 @@ def test_a_group_therapy_held_alone_takes_no_ma_billing():
     assert rows[1:] == [DOCUMENTATION]
 
 
-def test_a_group_whose_students_were_all_away_counts_one():
+def test_a_group_whose_students_were_all_away_gets_no_size():
     records = [chart(1, "Unavailable Student", mode="group"), chart(2, "Absent Student", mode="group")]
-    assert group_names(records) == {1: ("Group A", 1, False), 2: ("Group A", 1, False)}
+    assert group_names(records) == {1: ("Group A", 0, False), 2: ("Group A", 0, False)}
 
 
 def test_a_group_plan_student_s_unavailable_chart_fills_group_time():
@@ -184,7 +194,7 @@ def test_a_group_plan_student_s_unavailable_chart_fills_group_time():
 
 def test_a_group_plan_student_s_unavailable_chart_joins_the_group_of_its_time():
     records = [chart(1, mode="group"), chart(2, mode="group"), chart(3, "Unavailable Student")]
-    assert group_names(records, {3: True})[3] == ("Group A", 2, False)
+    assert group_names(records, {3: True})[3] == ("Group A", 0, False)
 
 
 def test_an_individual_plan_student_s_unavailable_chart_stays_in_direct_time():

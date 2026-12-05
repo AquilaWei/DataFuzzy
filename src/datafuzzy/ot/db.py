@@ -120,6 +120,9 @@ def connect(path: Path, check_same_thread: bool = True) -> sqlite3.Connection:
     if db.execute("PRAGMA user_version").fetchone()[0] < 3:
         convert_session_types(db)
         db.execute("PRAGMA user_version = 3")
+    if db.execute("PRAGMA user_version").fetchone()[0] < 4:
+        individualize_group_types(db)
+        db.execute("PRAGMA user_version = 4")
     db.commit()
     path.chmod(0o600)
     return db
@@ -162,6 +165,15 @@ def convert_session_types(db: sqlite3.Connection) -> None:
     db.executemany("UPDATE record SET session_mode = ?, session_type = ? WHERE id = ?",
                    [(*OLD_SESSION_TYPES.get(old or "individual", ("individual", "Direct Therapy Time")), record_id)
                     for record_id, old in rows])
+
+
+def individualize_group_types(db: sqlite3.Connection) -> None:
+    """Make Individual the group charts of a type a group chart can no longer have (see
+    GROUP_TYPES), e.g. a group Consult: the same type, in Individual mode. Runs once per
+    database (see connect); only the plaintext mode is touched, no chart is decrypted."""
+    marks = ",".join("?" * len(GROUP_TYPES))
+    db.execute(f"UPDATE record SET session_mode = 'individual'"
+               f" WHERE session_mode = 'group' AND session_type NOT IN ({marks})", GROUP_TYPES)
 
 
 def fill_end_times(db: sqlite3.Connection) -> None:
@@ -383,6 +395,9 @@ DIRECT_THERAPY = "Direct Therapy Time"
 COMMON_TYPES = ("Absent Student", DIRECT_THERAPY, "Make-Up", "School Not in Session", "Therapist Absent",
                 "Unavailable Student", "Consult", "Collaboration", "Home Program", "IEP Meeting/Meeting",
                 "Progress Report", "Scheduling")
+# The only types a group chart can have: those ACE's Group Time takes. Any other is Individual.
+GROUP_TYPES = ("Absent Student", DIRECT_THERAPY, "Make-Up", "School Not in Session", "Therapist Absent",
+               "Unavailable Student")
 INDIVIDUAL_ONLY_TYPES = ("Annual IEP Report", "Evaluation", "Re-Evaluation", "Screen", "Student Observation")
 NO_SHOW = "No-Show"  # individual sessions of pre-school students only
 DEFAULT_SESSION_TYPE = DIRECT_THERAPY
@@ -402,7 +417,7 @@ def types_for(mode: str, preschool: bool = False) -> tuple[str, ...]:
     if mode not in SESSION_MODES:
         raise ValueError(f"unknown session mode {mode!r}")
     if mode == "group":
-        return COMMON_TYPES
+        return GROUP_TYPES
     return COMMON_TYPES + INDIVIDUAL_ONLY_TYPES + ((NO_SHOW,) if preschool else ())
 
 
@@ -466,8 +481,7 @@ class Record:
 CHART_TEXT_FIELDS = ("zh_text", "zh_followup", "en_text", "en_followup")
 
 # The types ACE's Group Time takes; a group student's chart of another type goes under Direct Time.
-GROUP_TIME_TYPES = frozenset({"Absent Student", DIRECT_THERAPY, "Make-Up", "School Not in Session",
-                              "Therapist Absent", "Unavailable Student"})
+GROUP_TIME_TYPES = frozenset(GROUP_TYPES)
 # The first line of both follow-ups of a group student's therapy session held with no other
 # student (see RecordStore.sync_group_notes).
 NO_GROUP_NOTE = "No appropriate student to group with."
@@ -481,17 +495,15 @@ def in_group_time(record: Record, plan_group: bool) -> bool:
 
 def group_slots(records: Iterable[Record], plan_group: dict[int, bool]) -> dict[tuple, list[Record]]:
     """The groups of Group Time among `records` (`plan_group`: record id -> whether the
-    student's plan on its day is for groups), keyed (day, start, own) so they sort by time.
+    student's plan on its day is for groups), keyed (day, start) so they sort by time.
 
-    A group is those charts of one day that start at the same time, whoever the students; a
-    group student's one-to-one therapy session is a group of its own. Charts without a start
-    time form no group."""
+    A group is those charts of one day that start at the same time, whoever the students,
+    including a group student's chart in Individual mode. Charts without a start time form
+    no group."""
     groups: dict[tuple, list[Record]] = {}
     for record in records:
-        if not record.start_time or not in_group_time(record, plan_group.get(record.id, False)):
-            continue
-        own = record.session_mode != "group" and record.session_type in FULL_TYPES
-        groups.setdefault((record.visit_date, record.start_time, record.id if own else 0), []).append(record)
+        if record.start_time and in_group_time(record, plan_group.get(record.id, False)):
+            groups.setdefault((record.visit_date, record.start_time), []).append(record)
     return groups
 
 

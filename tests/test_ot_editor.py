@@ -407,7 +407,8 @@ def test_group_offers_no_individual_only_types(qtbot, store, record):
     editor = make_editor(qtbot, store, record, debounce_ms=60000)
     editor.session.set_mode("group")
     choices = [editor.session.type_box.itemText(i) for i in range(editor.session.type_box.count())]
-    assert "Evaluation" not in choices and len(choices) == 12
+    assert choices == ["Absent Student", "Direct Therapy Time", "Make-Up", "School Not in Session",
+                       "Therapist Absent", "Unavailable Student"]
 
 
 def test_switching_an_evaluation_to_group_falls_back_to_direct_therapy(qtbot, store, record):

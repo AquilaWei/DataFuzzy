@@ -18,6 +18,7 @@ from datafuzzy.ot.db import (
     default_end_time,
     parse_plan_date,
     split_goals,
+    types_for,
 )
 
 KEY = bytes(range(32))
@@ -893,9 +894,35 @@ def test_new_record_is_an_individual_direct_therapy_session(store):
 def test_session_type_and_goal_scores_are_read_back(store):
     student = store.add_student("王小明")
     record = store.add_record(student.id, date(2026, 10, 1))
-    store.update_record(record.id, session_mode="group", session_type="Scheduling", goal_scores=("75%", "not met"))
+    store.update_record(record.id, session_mode="group", session_type="Make-Up", goal_scores=("75%", "not met"))
     again = store.get_record(record.id)
-    assert (again.session_mode, again.session_type, again.goal_scores) == ("group", "Scheduling", ("75%", "not met"))
+    assert (again.session_mode, again.session_type, again.goal_scores) == ("group", "Make-Up", ("75%", "not met"))
+
+
+def test_a_group_chart_takes_only_the_types_of_group_time(store):
+    record = store.add_record(store.add_student("王小明").id, date(2026, 10, 1))
+    with pytest.raises(ValueError):
+        store.update_record(record.id, session_mode="group", session_type="Scheduling")
+    assert types_for("group") == ("Absent Student", "Direct Therapy Time", "Make-Up", "School Not in Session",
+                                  "Therapist Absent", "Unavailable Student")
+
+
+def test_opening_an_older_book_makes_other_group_charts_individual(tmp_path):
+    import sqlite3
+
+    with RecordStore(tmp_path / "t.db", KEY) as store:
+        sid = store.add_student("王小明").id
+        consult = store.add_record(sid, date(2026, 10, 1), session_type="Consult").id
+        group = store.add_record(sid, date(2026, 10, 2), session_mode="group").id
+    db = sqlite3.connect(tmp_path / "t.db")
+    db.execute("UPDATE record SET session_mode = 'group'")  # a group Consult, from before the rule
+    db.execute("PRAGMA user_version = 3")
+    db.commit()
+    db.close()
+    with RecordStore(tmp_path / "t.db", KEY) as store:
+        assert (store.get_record(consult).session_mode, store.get_record(consult).session_type) == (
+            "individual", "Consult")
+        assert store.get_record(group).session_mode == "group"
 
 
 def test_an_unknown_session_type_is_refused(store):
