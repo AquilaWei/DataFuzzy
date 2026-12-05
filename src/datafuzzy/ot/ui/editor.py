@@ -518,9 +518,23 @@ class RecordEditor(QWidget):
         if not changed:
             self.status.setText(tr("時間請填成 9:30 AM 這樣的格式"))
             return
-        self.store.update_record(self.record_id, **changed)
+        saved = self.store.update_record(self.record_id, **changed)
+        self._show_followups(saved)
         self.status.setText(tr("已儲存 {time}", time=f"{datetime.now():%H:%M:%S}"))
         self.saved.emit(self.record_id)
+
+    def _show_followups(self, record: Record) -> None:
+        """Show the follow-ups as saved, when saving changed them (the store adds or takes out
+        the note of a group session held alone, see RecordStore.sync_group_notes). Not an edit,
+        so nothing is saved again; edits typed since are kept."""
+        if self._dirty & {"zh_followup", "en_followup"}:
+            return
+        for edit, text in ((self.zh_followup_edit, record.zh_followup), (self.en_followup_edit, record.en_followup)):
+            if edit.toPlainText() != text:
+                edit.blockSignals(True)
+                edit.setPlainText(text)
+                edit.blockSignals(False)
+        self.show_missing()
 
     def reload(self) -> None:
         """Show what the database holds now, e.g. after an import wrote the English text.

@@ -26,6 +26,7 @@ from ..db import (
     SESSION_MODES,
     Record,
     types_for,
+    without_group_note,
 )
 from ..excel_export import NO_SCORE
 from .i18n import tr
@@ -51,7 +52,8 @@ def shown_parts(record: Record) -> set[str]:
     something in it (a chart from before the types, say), so nothing written is hidden."""
     filled = {"scores": any(record.goal_scores), "activity": bool(record.activity.strip()),
               "comments": bool(record.zh_text.strip() or record.en_text.strip()),
-              "followup": bool(record.zh_followup.strip() or record.en_followup.strip())}
+              "followup": any(without_group_note(text).strip()
+                                                                  for text in (record.zh_followup, record.en_followup))}
     return needed_parts(record.session_type) | {part for part, has in filled.items() if has}
 
 
@@ -74,7 +76,8 @@ def missing_parts(record: Record, goals: tuple[str, ...], today: date | None = N
               "scores": "scores" not in needed or all(scores[:len(goals)]),
               "activity": "activity" not in needed or bool(record.activity.strip()),
               "comments": "comments" not in needed or bool(record.zh_text.strip() or record.en_text.strip()),
-              "followup": "followup" not in needed or bool(record.zh_followup.strip() or record.en_followup.strip())}
+              "followup": "followup" not in needed or any(without_group_note(text).strip()
+                                                                  for text in (record.zh_followup, record.en_followup))}
     return [part for part in MISSING_NAMES if not filled[part]]
 
 

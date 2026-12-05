@@ -22,7 +22,14 @@ from .ace_mapping import (
     group_names,
     minutes_between,
 )
-from .db import COMMENT_TYPES, FULL_TYPES, PRESCHOOL, Record, RecordStore
+from .db import (
+    COMMENT_TYPES,
+    FULL_TYPES,
+    PRESCHOOL,
+    Record,
+    RecordStore,
+    without_group_note,
+)
 
 # Bumped whenever the extension must read the file differently: 2 added "visits", for KeepCurrent.
 FORMAT = "theranote-ace/2"
@@ -55,7 +62,7 @@ def chart_problems(record: Record, rows: list[AceRow] | None) -> list[str]:
     main = rows[0]
     problems = []
     kind = record.session_type
-    english = {"en_text": record.en_text.strip(), "en_followup": record.en_followup.strip()}
+    english = {"en_text": record.en_text.strip(), "en_followup": without_group_note(record.en_followup).strip()}
     needs_english = ("en_text", "en_followup") if kind in FULL_TYPES else ("en_text",) if kind in COMMENT_TYPES else ()
     if not all(english[part] for part in needs_english):
         problems.append(NO_ENGLISH)

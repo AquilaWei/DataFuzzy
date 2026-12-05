@@ -465,6 +465,59 @@ class Record:
 # The texts of a chart that set_chart_texts writes: the comments and the follow-up, both languages.
 CHART_TEXT_FIELDS = ("zh_text", "zh_followup", "en_text", "en_followup")
 
+# The types ACE's Group Time takes; a group student's chart of another type goes under Direct Time.
+GROUP_TIME_TYPES = frozenset({"Absent Student", DIRECT_THERAPY, "Make-Up", "School Not in Session",
+                              "Therapist Absent", "Unavailable Student"})
+# The first line of both follow-ups of a group student's therapy session held with no other
+# student (see RecordStore.sync_group_notes).
+NO_GROUP_NOTE = "No appropriate student to group with."
+
+
+def in_group_time(record: Record, plan_group: bool) -> bool:
+    """Whether `record` goes under Group Time: a group chart, or a chart of a student whose plan
+    in effect (`plan_group`) is for groups, of a type Group Time takes."""
+    return record.session_type in GROUP_TIME_TYPES and (record.session_mode == "group" or plan_group)
+
+
+def group_slots(records: Iterable[Record], plan_group: dict[int, bool]) -> dict[tuple, list[Record]]:
+    """The groups of Group Time among `records` (`plan_group`: record id -> whether the
+    student's plan on its day is for groups), keyed (day, start, own) so they sort by time.
+
+    A group is those charts of one day that start at the same time, whoever the students; a
+    group student's one-to-one therapy session is a group of its own. Charts without a start
+    time form no group."""
+    groups: dict[tuple, list[Record]] = {}
+    for record in records:
+        if not record.start_time or not in_group_time(record, plan_group.get(record.id, False)):
+            continue
+        own = record.session_mode != "group" and record.session_type in FULL_TYPES
+        groups.setdefault((record.visit_date, record.start_time, record.id if own else 0), []).append(record)
+    return groups
+
+
+def held_alone(records: Iterable[Record], plan_group: dict[int, bool]) -> set[int]:
+    """The ids of the therapy sessions among `records` held alone in Group Time: the only
+    session of their group (see group_slots) that was held."""
+    alone = set()
+    for members in group_slots(records, plan_group).values():
+        held = [m for m in members if m.session_type in FULL_TYPES]
+        if len(held) == 1:
+            alone.add(held[0].id)
+    return alone
+
+
+def without_group_note(text: str) -> str:
+    """`text` with the NO_GROUP_NOTE line taken out (unchanged when it has none)."""
+    lines = text.split("\n")
+    kept = [line for line in lines if line.strip() != NO_GROUP_NOTE]
+    return text if len(kept) == len(lines) else "\n".join(kept).strip("\n")
+
+
+def with_group_note(text: str) -> str:
+    """`text` with NO_GROUP_NOTE as its first line, once."""
+    rest = without_group_note(text)
+    return f"{NO_GROUP_NOTE}\n{rest}" if rest.strip() else NO_GROUP_NOTE
+
 
 def _check_session(mode: str, session_type: str, deficit: str) -> None:
     if session_type not in types_for(mode, preschool=True):  # whether to offer No-Show is the screen's to say
@@ -619,6 +672,7 @@ class RecordStore:
             cur = self._db.execute("UPDATE student SET profile = ? WHERE id = ?", (blob, student_id))
         if cur.rowcount == 0:
             raise NotFound(f"student {student_id}")
+        self.sync_group_notes({r.visit_date for r in self.records_for_student(student_id)})
 
     def students(self) -> list[Student]:
         """Everyone, sorted by name."""
@@ -655,6 +709,8 @@ class RecordStore:
                                 activity, start_time, end_time, session_type, tuple(goal_scores),
                                 session_mode, zh_followup, en_followup, deficit)
                 self._write_texts(record)
+            if self.sync_group_notes([visit_date]):
+                record = self.get_record(record.id)
         return record
 
     def update_record(self, record_id: int, *, location: str | None = None,
@@ -680,6 +736,8 @@ class RecordStore:
             _check_session(new.session_mode, new.session_type, new.deficit)
             with self._db:
                 self._write_texts(new)
+            if self.sync_group_notes([new.visit_date]):
+                new = self.get_record(record_id)
         return new
 
     def move_record(self, record_id: int, visit_date: date) -> Record:
@@ -690,6 +748,8 @@ class RecordStore:
             with self._db:
                 self._db.execute("UPDATE record SET visit_date = ?, updated_at = ? WHERE id = ?",
                                  (visit_date.isoformat(), new.updated_at.isoformat(), record_id))
+            if self.sync_group_notes([record.visit_date, visit_date]):
+                new = self.get_record(record_id)
         return new
 
     def set_chart_texts(self, texts: dict[int, dict[str, str]]) -> None:
@@ -703,6 +763,7 @@ class RecordStore:
                     raise ValueError(f"not chart texts: {sorted(unknown)}")
                 record = self.get_record(record_id)
                 self._write_texts(replace(record, **fields, updated_at=self._now()))
+            self.sync_group_notes({self.get_record(rid).visit_date for rid in texts})
 
     def _write_texts(self, r: Record) -> None:
         followups = [None if not text else self._enc(text, f"record.{column}")
@@ -726,10 +787,32 @@ class RecordStore:
 
     def delete_record(self, record_id: int) -> None:
         """Remove a record for good. Raises NotFound for an unknown record."""
-        with self._lock, self._db:
-            cur = self._db.execute("DELETE FROM record WHERE id = ?", (record_id,))
-        if cur.rowcount == 0:
-            raise NotFound(f"record {record_id}")
+        with self._lock:
+            day = self.get_record(record_id).visit_date
+            with self._db:
+                self._db.execute("DELETE FROM record WHERE id = ?", (record_id,))
+            self.sync_group_notes([day])
+
+    def sync_group_notes(self, days: Iterable[date]) -> set[int]:
+        """Give each therapy session held alone in Group Time on `days` (see held_alone)
+        NO_GROUP_NOTE as the first line of both follow-ups, and take it out of every other
+        chart of those days, e.g. once another group student's chart joins it. Called after
+        every change to the charts or a profile. Returns the ids of the charts changed."""
+        changed: set[int] = set()
+        with self._lock:
+            for day in set(days):
+                records = self.records_on(day)
+                profiles = {sid: self.get_profile(sid) for sid in {r.student_id for r in records}}
+                plan_group = {r.id: profiles[r.student_id].plan_on(day).group for r in records}
+                alone = held_alone(records, plan_group)
+                for record in records:
+                    fix = with_group_note if record.id in alone else without_group_note
+                    zh, en = fix(record.zh_followup), fix(record.en_followup)
+                    if (zh, en) != (record.zh_followup, record.en_followup):
+                        with self._db:
+                            self._write_texts(replace(record, zh_followup=zh, en_followup=en))
+                        changed.add(record.id)
+        return changed
 
     def get_record(self, record_id: int) -> Record:
         with self._lock:

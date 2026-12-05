@@ -118,9 +118,11 @@ def test_a_group_plan_student_s_one_to_one_therapy_fills_group_time():
     assert (main.section, main.group, main.group_size) == ("group", "Group A", 1)
 
 
-def test_a_group_plan_student_s_one_to_one_therapy_says_why_before_its_follow_up():
-    [main, _] = ace_rows(chart(en_followup="Zippers."), ma_billing=False, group=AceGroup("Group A", 1, alone=True), plan_group=True)
-    assert main.comments_on_log == "No appropriate student to group with.\nZippers."
+def test_a_therapy_held_alone_takes_its_follow_up_as_it_is():
+    # The chart's follow-up already says why (see db.sync_group_notes); nothing more is added.
+    followup = "No appropriate student to group with.\nZippers."
+    [main, _] = ace_rows(chart(en_followup=followup), ma_billing=False, group=AceGroup("Group A", 1, alone=True), plan_group=True)
+    assert main.comments_on_log == followup
 
 
 def test_a_group_plan_student_s_one_to_one_therapy_takes_no_ma_billing():
@@ -154,9 +156,8 @@ def test_the_only_group_student_who_came_was_held_alone():
     assert group_names(records) == {1: ("Group A", 1, True), 2: ("Group A", 1, False), 3: ("Group A", 1, False)}
 
 
-def test_a_group_therapy_held_alone_says_why_and_takes_no_ma_billing():
+def test_a_group_therapy_held_alone_takes_no_ma_billing():
     rows = ace_rows(chart(mode="group", en_followup="Zippers."), ma_billing=True, group=AceGroup("Group A", 1, alone=True))
-    assert rows[0].comments_on_log == "No appropriate student to group with.\nZippers."
     assert rows[1:] == [DOCUMENTATION]
 
 

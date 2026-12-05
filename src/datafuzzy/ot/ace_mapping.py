@@ -9,7 +9,15 @@ from dataclasses import dataclass
 from string import ascii_uppercase
 from typing import Literal, NamedTuple
 
-from .db import COMMENT_TYPES, DIRECT_THERAPY, FULL_TYPES, NO_SHOW, Record
+from .db import (
+    COMMENT_TYPES,
+    DIRECT_THERAPY,
+    FULL_TYPES,
+    NO_SHOW,
+    Record,
+    group_slots,
+    in_group_time,
+)
 
 DOCUMENTATION_MINUTES = 5  # a chart's Documentation (Indirect Time), save for INDIRECT_TYPES and UNDOCUMENTED_TYPES
 MA_BILLING_MINUTES = 5  # a therapy session's MA ACCESS Billing, for a student billed to MA
@@ -26,12 +34,6 @@ ACE_NAMES = {NO_SHOW: "No Show"}
 TIMED_WITHOUT_TIMES = frozenset({"Annual IEP Report", NO_SHOW})
 # Types ACE enters with 0 minutes, whatever the chart's times.
 ZERO_MINUTE_TYPES = frozenset({"Unavailable Student"})
-# The types ACE's Group Time takes; a group student's chart of another type goes under Direct Time.
-GROUP_TIME_TYPES = frozenset({"Absent Student", DIRECT_THERAPY, "Make-Up", "School Not in Session",
-                              "Therapist Absent", "Unavailable Student"})
-# The first line of the comments of a group student's therapy session held with no other student.
-NO_GROUP_NOTE = "No appropriate student to group with."
-
 # KeepCurrent (mykeepcurrent.com, for pre-school students): the Service Application Type each
 # TheraNote type is entered as, as the drop-down begins it. The direct ones (DIRECT_KC) take the
 # session's minutes and its note; the others 0 minutes and only the type's own name as the note.
@@ -78,7 +80,7 @@ def ace_time(hhmm: str) -> str:
 
 class AceGroup(NamedTuple):
     """Where a chart goes in Group Time: its group ("Group A"), the group's size and whether the
-    chart is a therapy session held alone (see NO_GROUP_NOTE)."""
+    chart is a therapy session held alone (see db.held_alone), which takes no MA ACCESS Billing."""
     name: str = ""
     size: int = 0
     alone: bool = False
@@ -87,28 +89,15 @@ class AceGroup(NamedTuple):
 EMPTY_GROUP = AceGroup()  # for a chart outside Group Time, or one in it without a start time
 
 
-def in_group_time(record: Record, plan_group: bool) -> bool:
-    """Whether `record` goes under Group Time: a group chart, or a chart of a student whose plan
-    in effect (`plan_group`) is for groups, of a type Group Time takes."""
-    return record.session_type in GROUP_TIME_TYPES and (record.session_mode == "group" or plan_group)
-
-
 def group_names(records: Iterable[Record], plan_group: Mapping[int, bool] | None = None) -> dict[int, AceGroup]:
     """Record id -> AceGroup for the charts among `records` that go under Group Time
     (`plan_group`: record id -> whether the student's plan on its day is for groups).
 
-    A group is those charts of one day that start at the same time, whoever the students; a
-    group student's one-to-one therapy session is a group of its own. Each day's groups are named
+    The groups are those of db.group_slots. Each day's groups are named
     Group A, Group B, … from the earliest. A group's size is how many therapy sessions it has (at
     least 1, for a group whose students were all away); its only therapy session, when it has
-    one, was held alone. Charts without a start time form no group."""
-    plan_group = plan_group or {}
-    groups: dict[tuple, list[Record]] = {}
-    for record in records:
-        if not record.start_time or not in_group_time(record, plan_group.get(record.id, False)):
-            continue
-        own = record.session_mode != "group" and record.session_type in FULL_TYPES
-        groups.setdefault((record.visit_date, record.start_time, record.id if own else 0), []).append(record)
+    one, was held alone."""
+    groups = group_slots(records, plan_group or {})
     names: dict[int, AceGroup] = {}
     letter: dict = {}
     for (day, _start, _own), members in sorted(groups.items()):
@@ -125,8 +114,8 @@ def ace_rows(record: Record, ma_billing: bool, group: AceGroup = EMPTY_GROUP,
     """The ACE rows for one chart, the Indirect ones last; None for a type ACE has no place
     for (see UNMAPPED_TYPES), to be entered by hand. `ma_billing` is the student's profile
     setting; `group` comes from group_names; `plan_group` says the student's plan on the
-    chart's day is for groups. A therapy session held alone in Group Time gets NO_GROUP_NOTE
-    before its follow-up and no MA ACCESS Billing."""
+    chart's day is for groups. A therapy session held alone in Group Time gets no MA ACCESS
+    Billing; its follow-up already says why it was held alone (see db.sync_group_notes)."""
     kind = record.session_type
     if kind in UNMAPPED_TYPES:
         return None
@@ -138,9 +127,8 @@ def ace_rows(record: Record, ma_billing: bool, group: AceGroup = EMPTY_GROUP,
     section = "group" if in_group_time(record, plan_group) else "direct"
     name, size, alone = group if section == "group" else EMPTY_GROUP
     if kind in FULL_TYPES:
-        comments = f"{NO_GROUP_NOTE}\n{record.en_followup}" if alone else record.en_followup
         main = AceRow(section, kind, minutes, ace_time(record.start_time), ace_time(record.end_time),
-                      comments_on_log=comments, data_towards_goals=record.en_text,
+                      comments_on_log=record.en_followup, data_towards_goals=record.en_text,
                       deficit=record.deficit, group=name, group_size=size)
         billing = [AceRow("indirect", "MA ACCESS Billing", MA_BILLING_MINUTES)] if ma_billing and not alone else []
         return [main, documentation, *billing]

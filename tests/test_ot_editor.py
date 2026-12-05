@@ -594,3 +594,14 @@ def test_editing_the_grade_to_pre_school_offers_a_no_show(qtbot, store, record):
     store.set_profile(record.student_id, StudentProfile(grade="Pre-School"))
     editor.show_profile()
     assert "No-Show" in type_choices(editor)
+
+
+def test_switching_to_a_group_session_held_alone_shows_the_note_in_both_follow_ups(qtbot, store, record):
+    store.update_record(record.id, start_time="13:30", end_time="14:00", zh_followup="拉拉鍊。")
+    editor = make_editor(qtbot, store, record)
+    editor.session.set_mode("group")
+    editor.flush()
+    note = "No appropriate student to group with."
+    assert editor.zh_followup_edit.toPlainText() == f"{note}\n拉拉鍊。"
+    assert editor.en_followup_edit.toPlainText() == note
+    assert not editor._dirty

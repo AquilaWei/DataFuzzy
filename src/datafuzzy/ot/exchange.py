@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Literal
 
 from ..core.mapping import PERSON, Session
 from . import APP_NAME
-from .db import NotFound, RecordStore, StoredBatch
+from .db import NotFound, RecordStore, StoredBatch, without_group_note
 from .followup import join_chart, split_chart
 
 if TYPE_CHECKING:
@@ -54,7 +54,10 @@ def export_range(store: RecordStore, date_from: date, date_to: date,
     The mapping is saved encrypted; it may block while a model runs, so call it from a
     worker for a large range."""
     # A chart with neither comments nor a follow-up (an absence, say) has nothing to translate.
-    records = [r for r in store.records_between(date_from, date_to) if r.zh_text.strip() or r.zh_followup.strip()]
+    # The note of a group session held alone is English already and is put back on import
+    # (see RecordStore.sync_group_notes), so it is left out.
+    records = [r for r in store.records_between(date_from, date_to)
+               if r.zh_text.strip() or without_group_note(r.zh_followup).strip()]
     if not records:
         return ExportResult("", None, 0)
     students = {s.id: s for s in store.students()}
@@ -72,7 +75,7 @@ def export_range(store: RecordStore, date_from: date, date_to: date,
     entries: list[dict] = []
     for record in records:
         code = session.to_code[students[record.student_id].given_name]
-        body = pipeline.obfuscate(join_chart(record.zh_text, record.zh_followup), session, scope="names").text
+        body = pipeline.obfuscate(join_chart(record.zh_text, without_group_note(record.zh_followup)), session, scope="names").text
         header = HEADER_FORMAT.format(record_id=record.id, code=code, visit_date=record.visit_date.isoformat())
         blocks.append(f"{header}\n{body}\n")
         entries.append({"record_id": record.id, "code": code, "date": record.visit_date.isoformat()})
@@ -237,7 +240,7 @@ def preview_import(store: RecordStore, text: str, batch_id: int | None = None) -
             parts = split_chart(restored.text)
             comments, followup = parts if parts is not None else (restored.text, "")
             overwrites = any(old and old != new for old, new in ((record.en_text, comments),
-                                                                 (record.en_followup, followup)))
+                                                                 (without_group_note(record.en_followup), followup)))
             items.append(ImportItem(
                 block.record_id, store.get_student(record.student_id).name, record.visit_date,
                 comments, followup, parts is not None, overwrites, restored.unknown))
