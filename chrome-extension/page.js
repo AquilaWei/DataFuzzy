@@ -39,10 +39,22 @@
   // in its given name while ACE splits it.
   const fullName = (first, last) => norm(`${first} ${last}`).replace(/\s+/g, " ");
 
+  // What tells one grid row from another of the same name: its other columns' text (not the
+  // days'), e.g. "Row 3 · Lincoln Elementary · 2nd".
+  function describe(g, index) {
+    const record = g.getStore().getAt(index);
+    const texts = g.getColumnModel().config
+      .filter((c) => c.dataIndex && !c.hidden && !DAYS.some((d) => c.dataIndex.startsWith(d)))
+      .map((c) => norm(record.get(c.dataIndex)))
+      .filter((t) => t && t !== "undefined" && t !== "null");
+    return [`第 ${index + 1} 列`, ...texts].join(" · ");
+  }
+
   // The grid row and column of a student's day; `matches` is how many rows have the name. A
   // student with no family name in TheraNote is found by the first name alone when only one
-  // student in the grid has it.
-  async function locate({first, last, date}) {
+  // student in the grid has it. Several rows of the name are listed in `candidates`; `pick`
+  // (which of them, in grid order, the user chose) takes that one (`picked`).
+  async function locate({first, last, date, pick = null}) {
     if (activeEditWindow()) throw new Error("A time entry window is still open: save or cancel it first");
     const other = windowTitles();
     if (other) throw new Error(`ACE 還開著 ${other} 視窗，請先關掉它`);
@@ -59,9 +71,12 @@
     if (!rows.length && !norm(last)) rows = find((r) => norm(r.get("student_name_first")) === name);
     const day = DAYS[new Date(`${date}T12:00:00`).getDay()];
     const col = g.getColumnModel().findColumnIndex(`${day}_id`);
+    const candidates = rows.length > 1 ? rows.map((row) => ({row, text: describe(g, row)})) : [];
+    const picked = rows.length > 1 && Number.isInteger(pick) && pick >= 0 && pick < rows.length;
+    if (picked) rows = [rows[pick]];
     const record = rows.length === 1 ? store.getAt(rows[0]) : null;
     const partial = typeof store.getTotalCount === "function" && store.getTotalCount() > store.getCount();
-    return {matches: rows.length, row: rows[0] ?? -1, col, partial,
+    return {matches: rows.length, row: rows[0] ?? -1, col, partial, candidates, picked,
       maAccess: record ? norm(record.get("ma_access")) === "yes" : null};
   }
 
@@ -392,7 +407,7 @@
   // closed again with Cancel, changing nothing.
   async function scan(cell) {
     const spot = await locate(cell);
-    if (spot.matches !== 1) return {state: "unknown", notes: [], matches: spot.matches};
+    if (spot.matches !== 1) return {state: "unknown", notes: [], matches: spot.matches, candidates: spot.candidates};
     const g = grid();
     const day = DAYS[new Date(`${cell.date}T12:00:00`).getDay()];
     const id = g.getStore().getAt(spot.row).get(`${day}_id`);

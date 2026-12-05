@@ -16,11 +16,12 @@
     too_many_groups: "這週超過 26 組（Group Z 之後），請手動選 Group",
   };
   const STATUS = {todo: "待填", filling: "填寫中", saved: "已存", skipped: "跳過", problem: "要手動",
-    done: "已完成", check: "需確認"};
-  const WAITING = ["todo", "check"]; // the cells still to go through, one by one
+    done: "已完成", check: "需確認", pick: "需選人"};
+  const WAITING = ["todo", "check", "pick"]; // the cells still to go through, one by one
 
   // {file: {...}, status: [..per cell], notes: [..per cell], current: index,
-  //  startDay: "2026-11-11", the day to fill from (cells before it are left for the user)}
+  //  startDay: "2026-11-11", the day to fill from (cells before it are left for the user),
+  //  picks: {"amy chen": 1}, which of several ACE rows of a name the user chose, for this file only}
   let state = null;
   let scanning = false;
 
@@ -85,7 +86,7 @@
     const file = JSON.parse(text);
     if (!FORMATS.includes(file.format)) throw new Error(`這不是 TheraNote 的 ACE 填寫檔（${FORMAT}）`);
     state = {file, status: file.cells.map((c) => (c.problems.length ? "problem" : "todo")),
-      notes: file.cells.map(() => []), current: 0};
+      notes: file.cells.map(() => []), current: 0, picks: {}};
     state.current = nextTodo(0);
   }
 
@@ -111,6 +112,11 @@
   }
   const WEEKDAYS = "日一二三四五六";
   const dayLabel = (iso) => `週${WEEKDAYS[new Date(`${iso}T12:00:00Z`).getUTCDay()]} ${monthDay(iso)}`;
+
+  // A student's name as the key of state.picks.
+  const nameKey = (cell) => `${cell.first} ${cell.last}`.toLowerCase().replace(/\s+/g, " ").trim();
+  // The cell as page.js locates it: with the row the user chose for a name ACE lists twice.
+  const located = (cell) => ({...cell, pick: (state.picks || {})[nameKey(cell)] ?? null});
 
   // "11/9" for the file's first day, to compare with ACE's "monday 11/9".
   function monthDay(iso) {
@@ -147,12 +153,15 @@
     ul.cells li.on{background:#eef6f6}
     ul.cells li.before .who{color:#9aa1a6}
     .from{display:flex;align-items:center;gap:6px}
+    .people{border-color:#e0a14a;background:#fff8ec}
+    .people ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+    .people li{display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid #ecd3ad;border-radius:6px;background:#fff}
     .from select{font:inherit;padding:2px 4px}
     ul.cells .who{flex:1}
     .badge{font-size:11px;padding:1px 6px;border-radius:9px;background:#e8eaed;white-space:nowrap}
     .badge.saved{background:#d7f0dc;color:#1b5e20}.badge.problem{background:#fdecea;color:#8a1c12}
     .badge.filling{background:#fff4ce;color:#7a5b00}
-    .badge.done{background:#d7f0dc;color:#1b5e20}.badge.check{background:#ffe2c2;color:#8a4500}
+    .badge.done{background:#d7f0dc;color:#1b5e20}.badge.check,.badge.pick{background:#ffe2c2;color:#8a4500}
     .notes{margin:4px 0;padding-left:16px;color:#8a4500}
     .modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;
       font:13px/1.4 -apple-system,system-ui,sans-serif;color:#1d2327}
@@ -186,6 +195,7 @@
       </div>
       <label class="from hidden" id="fromRow" title="自動往下一格時，只從這一天以後的格子找；更早的格子仍可在列表點開">從
         <select id="from"></select> 開始填</label>
+      <div class="current people hidden" id="people"></div>
       <div class="current hidden" id="current"></div>
       <ul class="cells" id="cells"></ul>
     </div>
@@ -364,13 +374,70 @@
     if (!week.length || !week[0].endsWith(` ${monthDay(state.file.week[0])}`)) {
       throw new Error(`ACE 現在顯示的週（${week[0] || "?"}）不是檔案的週（${state.file.week[0]} 起），請先切換週次。`);
     }
-    const spot = await ask("locate", cell);
+    let spot = await ask("locate", located(cell));
+    if (spot.matches > 1) {
+      const pick = await choosePerson(cell, spot);
+      state.picks = {...(state.picks || {}), [nameKey(cell)]: pick};
+      // The other cells waiting on the same choice can be gone through now.
+      state.file.cells.forEach((c, i) => {
+        if (state.status[i] === "pick" && nameKey(c) === nameKey(cell)) state.status[i] = "todo";
+      });
+      save();
+      spot = await ask("locate", located(cell));
+    }
     if (spot.matches !== 1) {
       throw new Error(spot.matches ? `ACE 清單有 ${spot.matches} 位 ${cell.first} ${cell.last}，請手動填。`
         : spot.partial ? `ACE 清單這一頁找不到 ${cell.first} ${cell.last}，請翻到這位學生所在的那一頁再按一次。`
         : `ACE 清單找不到 ${cell.first} ${cell.last}（可能被篩選掉，或 ACE 上的名字拼法不同），請手動填。`);
     }
     return spot;
+  }
+
+  // ACE lists several students of the cell's name: shows them in the panel, each with the text
+  // of its row, to be opened in ACE for checking and then chosen. Resolves with which of them
+  // (in grid order) was chosen; the choice holds for this file only (see state.picks).
+  // Rejects when the user leaves the choice for later.
+  function choosePerson(cell, spot) {
+    return new Promise((resolve, reject) => {
+      const box = $("people");
+      const finish = async (pick) => {
+        await ask("cancel").catch(() => {}); // a window opened for checking
+        box.replaceChildren();
+        box.classList.add("hidden");
+        if (pick === null) reject(new Error(`還沒選擇是哪一位 ${cell.first} ${cell.last}，這一格先不處理。`));
+        else resolve(pick);
+      };
+      const head = document.createElement("div");
+      head.textContent = `ACE 清單有 ${spot.candidates.length} 位 ${cell.first} ${cell.last}。`
+        + "請按「在 ACE 打開檢查」看是哪一位（看完按 Cancel），再按「就是這位」。"
+        + "這次載入的填寫檔，這個名字都會用你選的那一列；載入別週的檔案時會再請你選一次。";
+      const list = document.createElement("ul");
+      spot.candidates.forEach((candidate, pick) => {
+        const li = document.createElement("li");
+        const text = document.createElement("span");
+        text.textContent = candidate.text;
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        actions.append(
+          button("在 ACE 打開檢查", "", async () => {
+            try {
+              await ask("cancel").catch(() => {});
+              await ask("open", {row: candidate.row, col: spot.col, watch: true});
+            } catch (error) {
+              $("msg").dataset.keep = "1";
+              say(error.message, true);
+            }
+          }),
+          button("就是這位", "primary", () => finish(pick)));
+        li.append(text, actions);
+        list.append(li);
+      });
+      const later = button("先不選", "", () => finish(null));
+      box.replaceChildren(head, list, later);
+      box.classList.remove("hidden");
+      $("msg").dataset.keep = "1";
+      say(`${cell.first} ${cell.last} 在 ACE 有同名的學生，請先在下方選擇是哪一位。`);
+    });
   }
 
   // The cell whose ACE window the panel opened for looking at (not filling), or -1.
@@ -480,7 +547,7 @@
     if (!state || scanning) return;
     scanning = true;
     await closeShown().catch(() => {});
-    let done = 0, check = 0, stopped = "";
+    let done = 0, check = 0, pick = 0, stopped = "";
     try {
       const week = await ask("week");
       if (!week.length || !week[0].endsWith(` ${monthDay(state.file.week[0])}`)) {
@@ -488,11 +555,13 @@
       }
       const cells = state.file.cells;
       for (let i = 0; i < cells.length; i++) {
-        if (!["todo", "check", "problem", "skipped"].includes(state.status[i])) continue;
+        if (!["todo", "check", "pick", "problem", "skipped"].includes(state.status[i])) continue;
         say(`掃描 ACE 已有的資料… ${i + 1}／${cells.length}`);
         try {
-          const result = await ask("scan", cells[i]);
-          if (result.state === "same") { state.status[i] = "done"; state.notes[i] = []; done++; }
+          const result = await ask("scan", located(cells[i]));
+          if (result.state === "unknown" && result.matches > 1 && state.status[i] !== "problem") {
+            state.status[i] = "pick"; state.notes[i] = []; pick++;
+          } else if (result.state === "same") { state.status[i] = "done"; state.notes[i] = []; done++; }
           else if (result.state === "different" && state.status[i] !== "problem") {
             state.status[i] = "check"; state.notes[i] = result.notes; check++;
           }
@@ -508,6 +577,7 @@
       const left = state.status.filter((s) => s === "todo").length;
       say(`${stopped ? "掃描未完成" : "掃描完成"}：${done} 格已經填過且和 TheraNote 一致（已完成），${left} 格還沒填（待填）。`
         + (check ? `\n⚠ ${check} 格 ACE 已經有資料但和 TheraNote 不同（需確認）：輪到那一格時會讓你選擇要覆蓋或保留。` : "")
+        + (pick ? `\n⚠ ${pick} 格的學生在 ACE 有同名的兩位以上（需選人）：輪到那一格時請選擇是哪一位，選好後這個名字都用那一位。` : "")
         + (stopped ? `\n${stopped}\n其餘的格子照原本的狀態，處理好後可以再按「掃描 ACE」。` : ""), Boolean(stopped));
     } catch (error) {
       $("msg").dataset.keep = "1";
@@ -515,6 +585,10 @@
     } finally {
       scanning = false;
       save(); render();
+    }
+    // The next cell's student is listed twice in ACE: ask which one now.
+    if (state && state.current >= 0 && state.status[state.current] === "pick") {
+      showCell(state.current, `${$("msg").textContent}\n\n`);
     }
   }
 
@@ -615,6 +689,7 @@
     if (state) {
       state.status = state.status.map((s) => (s === "filling" ? "todo" : s)); // reloaded mid-fill
       state.notes = state.notes || state.file.cells.map(() => []);
+      state.picks = state.picks || {};
     }
     render();
   }, (error) => {
