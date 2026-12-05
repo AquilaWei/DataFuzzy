@@ -39,10 +39,11 @@ MANUAL_TYPE = "manual_type"  # a type ACE has no place for (Consult)
 NO_ENGLISH = "no_english"  # ACE asks for English text the chart does not have yet
 NO_TIMES = "no_times"  # ACE asks for minutes or times the chart does not have
 NO_GROUP = "no_group"  # a group chart without a start time, so no group to put it in
+TOO_MANY_GROUPS = "too_many_groups"  # past Group Z in the week: its group is picked by hand
 KC_NO_START = "kc_no_start"  # a pre-school student's chart KeepCurrent asks a start time for
 # What no edit of the chart can fix: the cell is left for entering by hand, and the file is
 # saved all the same. Any other problem keeps the file from being saved until it is fixed.
-UNFIXABLE = frozenset({MANUAL_TYPE})
+UNFIXABLE = frozenset({MANUAL_TYPE, TOO_MANY_GROUPS})
 
 
 @dataclass
@@ -71,7 +72,7 @@ def chart_problems(record: Record, rows: list[AceRow] | None) -> list[str]:
     if needs_minutes and main.minutes is None:
         problems.append(NO_TIMES)
     if main.section == "group" and not main.group:
-        problems.append(NO_GROUP)
+        problems.append(TOO_MANY_GROUPS if record.start_time else NO_GROUP)
     return problems
 
 

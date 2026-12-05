@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,7 +10,9 @@ from datafuzzy.ot.ace_export import (
     NO_ENGLISH,
     NO_GROUP,
     NO_TIMES,
+    TOO_MANY_GROUPS,
     ace_cells,
+    ace_week,
     fill_issues,
     kc_visits,
     to_json,
@@ -157,8 +159,17 @@ def ace_dialog(qtbot, store, choose=lambda start: "", confirm=lambda path: True,
 
 def test_the_dialog_starts_at_this_week_monday_to_sunday(qtbot, store):
     dialog = ace_dialog(qtbot, store)
-    assert (dialog.from_edit.date().toString("yyyy-MM-dd"), dialog.to_edit.date().toString("yyyy-MM-dd")) == (
-        "2026-11-09", "2026-11-15")
+    assert dialog.week() == (NOV_9, NOV_15)
+    assert dialog.week_box.currentText() == "2026/11/09 – 11/15（這週）"
+
+
+def test_the_dialog_offers_whole_weeks_only(qtbot, store):
+    dialog = ace_dialog(qtbot, store)
+    weeks = [date.fromisoformat(dialog.week_box.itemData(i)) for i in range(dialog.week_box.count())]
+    assert all(day.weekday() == 0 for day in weeks)
+    assert (weeks[0], weeks[-1]) == (date(2026, 9, 14), date(2026, 11, 23))
+    dialog.week_box.setCurrentIndex(0)
+    assert dialog.week() == (date(2026, 9, 14), date(2026, 9, 20))
 
 
 def test_files_go_to_downloads_until_a_folder_is_picked(qtbot, store):
@@ -191,6 +202,15 @@ def test_a_group_plan_student_s_one_to_one_session_is_entered_as_a_group_of_one(
     therapy(store, todd)
     [cell] = week(store)
     assert (cell.rows[0].section, cell.rows[0].group, cell.rows[0].group_size) == ("group", "Group A", 1)
+
+
+def test_a_27th_group_in_the_week_is_left_to_enter_by_hand(store):
+    for i in range(27):
+        therapy(store, store.add_student(f"Kid{i}", "Lane").id, day=NOV_9 + timedelta(days=i % 5),
+                session_mode="group", start_time=f"{8 + i // 5:02d}:00", end_time=f"{8 + i // 5:02d}:30")
+    cells, _ = ace_week(store, NOV_9, NOV_15)
+    assert sorted(p for c in cells for p in c.problems) == [TOO_MANY_GROUPS]
+    assert not fill_issues(store, NOV_9, NOV_15)
 
 
 def test_the_group_plan_in_effect_on_the_chart_s_day_decides(store):
@@ -252,10 +272,10 @@ def test_nothing_is_saved_while_a_chart_is_incomplete(qtbot, store, tmp_path):
     assert not (tmp_path / "TheraNote-ACE-2026-11-09.json").exists()
 
 
-def test_the_dialog_can_come_back_to_the_same_range(qtbot, store):
-    dialog = ace_dialog(qtbot, store, start=(NOV_10, NOV_15))
-    assert (dialog.from_edit.date().toString("yyyy-MM-dd"), dialog.to_edit.date().toString("yyyy-MM-dd")) == (
-        "2026-11-10", "2026-11-15")
+def test_the_dialog_can_come_back_to_the_same_week(qtbot, store):
+    assert ace_dialog(qtbot, store, start=(NOV_9, NOV_15)).week() == (NOV_9, NOV_15)
+    assert ace_dialog(qtbot, store, start=(date(2026, 6, 1), date(2026, 6, 7))).week() == (
+        date(2026, 6, 1), date(2026, 6, 7))
 
 
 def test_fill_issues_lists_each_incomplete_chart_and_what_to_fix(store):

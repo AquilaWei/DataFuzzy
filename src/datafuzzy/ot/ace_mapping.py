@@ -93,19 +93,18 @@ def group_names(records: Iterable[Record], plan_group: Mapping[int, bool] | None
     """Record id -> AceGroup for the charts among `records` that go under Group Time
     (`plan_group`: record id -> whether the student's plan on its day is for groups).
 
-    The groups are those of db.group_slots. Each day's groups are named
-    Group A, Group B, … from the earliest. A group's size is how many therapy sessions it has (at
+    The groups are those of db.group_slots. They are named Group A, Group B, … through the
+    whole range (a week: the next week's file starts at A again), by day and start time; past
+    the 26th, a group gets no name and is entered by hand. A group's size is how many therapy sessions it has (at
     least 1, for a group whose students were all away); its only therapy session, when it has
     one, was held alone."""
     groups = group_slots(records, plan_group or {})
     names: dict[int, AceGroup] = {}
-    letter: dict = {}
-    for (day, _start, _own), members in sorted(groups.items()):
-        index = letter[day] = letter.get(day, -1) + 1
+    for index, (_key, members) in enumerate(sorted(groups.items())):
+        name = f"Group {ascii_uppercase[index]}" if index < len(ascii_uppercase) else ""
         held = sum(m.session_type in FULL_TYPES for m in members)
         for m in members:
-            names[m.id] = AceGroup(f"Group {ascii_uppercase[index % 26]}", max(held, 1),
-                                   m.session_type in FULL_TYPES and held == 1)
+            names[m.id] = AceGroup(name, max(held, 1), m.session_type in FULL_TYPES and held == 1)
     return names
 
 

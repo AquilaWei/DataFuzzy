@@ -78,6 +78,8 @@ ENGLISH = {
     "存檔": "Save",
     "ACE 填寫檔資料夾": "ACE fill-in file folder",
     "存放資料夾：": "Save to:",
+    "週次（週一到週日）：": "Week (Monday to Sunday):",
+    "（這週）": " (this week)",
     "檔案裡有學生姓名和英文病歷，沒有加密。在 ACE 和 KeepCurrent 填完後請刪除。":
         "The file holds the students' names and English charts, unencrypted. Delete it once ACE and KeepCurrent are filled in.",
     "已存 {count} 格到 {path}；其中 {manual} 格要手動填。":

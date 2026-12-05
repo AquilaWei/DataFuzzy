@@ -104,9 +104,18 @@ def test_group_charts_starting_together_are_one_group():
     assert names == {3: ("Group A", 1, True), 1: ("Group B", 2, False), 2: ("Group B", 2, False)}
 
 
-def test_each_day_names_its_groups_from_a():
-    names = group_names([chart(1, mode="group"), chart(2, mode="group", day=date(2026, 10, 2))])
-    assert names == {1: ("Group A", 1, True), 2: ("Group A", 1, True)}
+def test_the_letters_run_on_through_the_week():
+    names = group_names([chart(1, mode="group"), chart(2, mode="group", start="09:00"),
+                         chart(3, mode="group", day=date(2026, 10, 2), start="08:00"),
+                         chart(4, mode="group", day=date(2026, 10, 2), start="08:00")])
+    assert {i: name for i, (name, _, _) in names.items()} == {
+        2: "Group A", 1: "Group B", 3: "Group C", 4: "Group C"}
+
+
+def test_past_group_z_a_group_is_left_unnamed():
+    records = [chart(i, mode="group", start=f"{8 + i // 60:02d}:{i % 60:02d}") for i in range(27)]
+    names = group_names(records)
+    assert (names[25].name, names[26].name) == ("Group Z", "")
 
 
 def test_individual_charts_form_no_group():

@@ -709,8 +709,11 @@ class IncompleteChartsDialog(QDialog):
         self.retry.emit()
 
 
+WEEKS_BACK, WEEKS_AHEAD = 8, 2  # the weeks the ACE fill-in file can be saved for, around this one
+
+
 class AceExportDialog(QDialog):
-    """Pick a week, save its charts as the ACE fill-in file the browser extension enters into
+    """Pick a week (Monday to Sunday, as ACE's grid shows it), save its charts as the ACE fill-in file the browser extension enters into
     ACE Portal (see ace_export.py), into a folder the user picks once (remembered; Downloads
     until then). The file is not encrypted, which the dialog says.
 
@@ -737,12 +740,17 @@ class AceExportDialog(QDialog):
         self.setWindowTitle(tr("ACE 填寫檔"))
         self.resize(560, 240)
 
-        first, last = start or (monday, monday + timedelta(days=6))
-        self.from_edit = QDateEdit(to_qdate(first))
-        self.to_edit = QDateEdit(to_qdate(last))
-        for edit in (self.from_edit, self.to_edit):
-            edit.setCalendarPopup(True)
-            edit.setDisplayFormat("yyyy-MM-dd")
+        # A week at a time; `start` (coming back from the charts to fix) picks its week again.
+        picked = start[0] - timedelta(days=start[0].weekday()) if start else monday
+        first = min(monday, picked) - timedelta(weeks=WEEKS_BACK)
+        last = max(monday, picked) + timedelta(weeks=WEEKS_AHEAD)
+        self.week_box = QComboBox()
+        week = first
+        while week <= last:
+            label = f"{week:%Y/%m/%d} – {week + timedelta(days=6):%m/%d}"
+            self.week_box.addItem(label + (tr("（這週）") if week == monday else ""), week.isoformat())
+            week += timedelta(weeks=1)
+        self.week_box.setCurrentIndex(self.week_box.findData(picked.isoformat()))
         self.folder_label = QLabel(str(self.folder()))
         self.folder_label.setWordWrap(True)
         self.folder_btn = QPushButton(tr("選擇資料夾…"))
@@ -755,10 +763,8 @@ class AceExportDialog(QDialog):
         self.status.setWordWrap(True)
 
         row = QHBoxLayout()
-        row.addWidget(QLabel(tr("從")))
-        row.addWidget(self.from_edit)
-        row.addWidget(QLabel(tr("到")))
-        row.addWidget(self.to_edit)
+        row.addWidget(QLabel(tr("週次（週一到週日）：")))
+        row.addWidget(self.week_box)
         row.addStretch(1)
         folder = QHBoxLayout()
         folder.addWidget(QLabel(tr("存放資料夾：")))
@@ -785,11 +791,13 @@ class AceExportDialog(QDialog):
             self.store.set_ace_folder(chosen)
             self.folder_label.setText(chosen)
 
+    def week(self) -> tuple[date, date]:
+        """The picked week's Monday and Sunday."""
+        monday = date.fromisoformat(self.week_box.currentData())
+        return monday, monday + timedelta(days=6)
+
     def save(self) -> None:
-        date_from, date_to = to_date(self.from_edit.date()), to_date(self.to_edit.date())
-        if date_from > date_to:
-            self.status.setText(tr("開始日期晚於結束日期。"))
-            return
+        date_from, date_to = self.week()
         cells, _ = ace_week(self.store, date_from, date_to)
         if not cells:
             self.status.setText(tr("這段期間沒有病歷。"))
