@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/AquilaWei/DataFuzzy/actions/workflows/ci.yml/badge.svg)](https://github.com/AquilaWei/DataFuzzy/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/AquilaWei/DataFuzzy/graph/badge.svg)](https://codecov.io/gh/AquilaWei/DataFuzzy)
-![Version](https://img.shields.io/badge/version-0.7.0.37.31-blue)
+![Version](https://img.shields.io/badge/version-0.7.0.37.32-blue)
 ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
@@ -80,8 +80,9 @@ uv run theranote
   當天計畫是 Group 的學生，Absent Student、School Not in Session、Therapist Absent、Unavailable Student
   即使病歷是 Individual，也填在 Group Time，和同一時間的組同一個 Group。
   Consult、缺英文、缺時間的格子會標「要手動」，不自動填；週次不對、名單找不到學生時也會停下。
-  ACE 清單裡有兩位以上同名同姓的學生時，掃描會把那些格子標成「需選人」，輪到時面板列出每一位（ACE 那一列的其他欄位，例如學校、年級），
-  先按「在 ACE 打開檢查」確認，再按「就是這位」；這次載入的填寫檔裡，這個名字都用你選的那一列。載入別週的檔案時會再請你選一次。
+  ACE 清單裡有兩位以上同名同姓的學生時，掃描會停在那一格，面板列出每一位（ACE 那一列的其他欄位，例如學校、年級）：
+  先按「在 ACE 打開檢查」確認，再按「就是這位」，掃描會用你選的那一位重新檢查這一格，再繼續往下；這次載入的填寫檔裡，這個名字都用你選的那一列。
+  按「先不選」則這個名字的格子標成「需選人」、這次掃描不再問，輪到那一格時再請你選。載入別週的檔案時會再請你選一次。
   選好填寫檔後會**自動先掃描 ACE**（ACE 顯示的週要和檔案相同，不同時請切換週次後按「掃描 ACE」）：ACE 已經有資料的格子會打開讀取、和填寫檔比對後按 Cancel 關閉（不改任何資料），已經填過且一致的標成「已完成」，空的格子是「待填」，**只有 ACE 已有資料但和 TheraNote 不同的**標成「需確認」並列出哪裡不同，面板上方會寫出共幾格，輪到時讓你選擇覆蓋或保留；可以隨時再按「掃描 ACE」重新比對。
   面板的「從 [週幾] 開始填」可以選從這週的哪一天開始：自動往下一格時只找那一天以後的格子，選好就打開那天第一個待填的格子；更早的格子變灰色，仍可在清單點開手動處理。在清單上點任一格，就會自動在 ACE 打開那一格的視窗方便檢查（不填任何資料），看完按 Cancel；再點別格會先關掉前一個。
   已在 ACE 打開檢查的那一格按「填這一格」，直接在同一個視窗填，不重開。

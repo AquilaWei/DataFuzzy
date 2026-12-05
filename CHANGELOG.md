@@ -3,6 +3,13 @@
 All notable changes to this project are documented here.
 Versions follow `MAJOR.MINOR.PATCH`: MINOR for tested new features, PATCH for bug fixes.
 
+## [0.7.0.37.32] - 2026-12-05
+
+TheraNote 分支測試版，尚待實機驗收。本次不建立 tag、不發佈。
+
+### 變更
+- Chrome 擴充功能：掃描 ACE 遇到同名同姓的學生時先停下來問是哪一位，你檢查並選好後，用那一位重新檢查這一格，再繼續往下掃描。
+
 ## [0.7.0.37.31] - 2026-12-05
 
 TheraNote 分支測試版，尚待實機驗收。本次不建立 tag、不發佈。
