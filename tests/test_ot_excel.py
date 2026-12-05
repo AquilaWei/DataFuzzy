@@ -93,7 +93,7 @@ def test_header_lists_the_profile_iep_date_and_school_year():
                              case_manager="Ms. Lee", school_year="09/2026-06/2027", plan_date="10/15/2026")
     assert header_text("王小明", profile, TODAY) == (
         "Name: 王小明 / Diagnosis: ADHD, ODD / Age: 8 / Grade: 3 / Classroom: 301 / "
-        "Case manager: Ms. Lee\nIEP Date: 10/15/2026\nFrequency:\nSchool year: 09/2026-06/2027")
+        "Case manager: Ms. Lee\nIEP Date: 10/15/2026\nFrequency:\nService type: Individual\nSchool year: 09/2026-06/2027")
 
 
 def test_header_of_a_504_plan_shows_the_504_date():
@@ -503,3 +503,9 @@ def test_excel_issues_name_what_each_chart_lacks(store):
     assert done.id not in issues
     assert issues[chinese.id] == ["english"]
     assert issues[bare.id] == ["times", "scores", "activity", "comments", "followup"]
+
+
+def test_header_shows_the_plans_service_type_under_the_frequency():
+    group = StudentProfile(plan_date="10/29/2026", frequency=60, group=True)
+    assert "\nFrequency: 60 mins/month\nService type: Group\n" in header_text("Amy", group, TODAY)
+    assert "\nService type: Individual\n" in header_text("Amy", StudentProfile(), TODAY)

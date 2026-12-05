@@ -122,7 +122,8 @@ def header_text(name: str, profile: StudentProfile, today: date, plan: Plan | No
                 school_year: tuple[date, date] | None = None) -> str:
     """The form's first row: who the student is, the date of their IEP (or 504 plan; the
     latest unless `plan` is given) and the school year (`school_year`, else the profile's,
-    else this one) and the plan's frequency (see Plan.frequency_text_for; blank when not set)."""
+    else this one), the plan's frequency (see Plan.frequency_text_for; blank when not set) and
+    its service type, Group or Individual."""
     plan = plan or profile.plan
     if school_year is not None:
         year_text = format_school_year(*school_year)
@@ -131,7 +132,8 @@ def header_text(name: str, profile: StudentProfile, today: date, plan: Plan | No
     return (f"Name: {name} / Diagnosis: {profile.diagnosis} / Age: {profile.age} / "
             f"Grade: {profile.grade} / Classroom: {profile.classroom} / "
             f"Case manager: {profile.case_manager}\n{plan.label}: {plan.plan_date}\n"
-            f"Frequency: {plan.frequency_text_for(profile.grade == PRESCHOOL)}".rstrip() + f"\nSchool year: {year_text}")
+            f"Frequency: {plan.frequency_text_for(profile.grade == PRESCHOOL)}".rstrip()
+            + f"\nService type: {'Group' if plan.group else 'Individual'}\nSchool year: {year_text}")
 
 
 def goals_text(goals: tuple[str, ...]) -> str:
@@ -209,7 +211,10 @@ def _fill_header(ws: Worksheet, student: Student, profile: StudentProfile, today
                  plan: Plan, school_year: tuple[date, date]) -> int:
     """Fill the two header rows for `plan` in `school_year`; returns the last column of the form."""
     last = _set_goal_columns(ws, len(plan.goals))
-    ws.cell(HEADER_ROW, 1).value = header_text(student.name, profile, today, plan, school_year)
+    header = ws.cell(HEADER_ROW, 1)
+    header.value = header_text(student.name, profile, today, plan, school_year)
+    lines = _lines(header.value, _width(ws, 1, last))
+    ws.row_dimensions[HEADER_ROW].height = max(ws.row_dimensions[HEADER_ROW].height or 0, LINE_HEIGHT * lines)
     goals = ws.cell(GOALS_ROW, 1)
     goals.value = goals_text(plan.goals)
     goals.alignment = Alignment(vertical="top", wrap_text=True)
