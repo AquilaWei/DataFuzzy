@@ -407,7 +407,9 @@
   // closed again with Cancel, changing nothing.
   async function scan(cell) {
     const spot = await locate(cell);
-    if (spot.matches !== 1) return {state: "unknown", notes: [], matches: spot.matches, candidates: spot.candidates};
+    if (spot.matches !== 1) {
+      return {state: "unknown", notes: [], matches: spot.matches, candidates: spot.candidates, col: spot.col};
+    }
     const g = grid();
     const day = DAYS[new Date(`${cell.date}T12:00:00`).getDay()];
     const id = g.getStore().getAt(spot.row).get(`${day}_id`);

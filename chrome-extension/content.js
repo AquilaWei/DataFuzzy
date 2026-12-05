@@ -376,13 +376,7 @@
     }
     let spot = await ask("locate", located(cell));
     if (spot.matches > 1) {
-      const pick = await choosePerson(cell, spot);
-      state.picks = {...(state.picks || {}), [nameKey(cell)]: pick};
-      // The other cells waiting on the same choice can be gone through now.
-      state.file.cells.forEach((c, i) => {
-        if (state.status[i] === "pick" && nameKey(c) === nameKey(cell)) state.status[i] = "todo";
-      });
-      save();
+      rememberPick(cell, await choosePerson(cell, spot));
       spot = await ask("locate", located(cell));
     }
     if (spot.matches !== 1) {
@@ -391,6 +385,16 @@
         : `ACE 清單找不到 ${cell.first} ${cell.last}（可能被篩選掉，或 ACE 上的名字拼法不同），請手動填。`);
     }
     return spot;
+  }
+
+  // Keeps which ACE row is the cell's student (for this file); the other cells waiting on the
+  // same choice can be gone through now.
+  function rememberPick(cell, pick) {
+    state.picks = {...(state.picks || {}), [nameKey(cell)]: pick};
+    state.file.cells.forEach((c, i) => {
+      if (state.status[i] === "pick" && nameKey(c) === nameKey(cell)) state.status[i] = "todo";
+    });
+    save();
   }
 
   // ACE lists several students of the cell's name: shows them in the panel, each with the text
@@ -548,6 +552,7 @@
     scanning = true;
     await closeShown().catch(() => {});
     let done = 0, check = 0, pick = 0, stopped = "";
+    const later = new Set(); // the names the user left to choose later
     try {
       const week = await ask("week");
       if (!week.length || !week[0].endsWith(` ${monthDay(state.file.week[0])}`)) {
@@ -558,7 +563,20 @@
         if (!["todo", "check", "pick", "problem", "skipped"].includes(state.status[i])) continue;
         say(`掃描 ACE 已有的資料… ${i + 1}／${cells.length}`);
         try {
-          const result = await ask("scan", located(cells[i]));
+          let result = await ask("scan", located(cells[i]));
+          // A name ACE lists twice: the scan waits for the user to say which student it is,
+          // then checks this cell again with that one before going on.
+          if (result.state === "unknown" && result.matches > 1 && state.status[i] !== "problem"
+              && !later.has(nameKey(cells[i]))) {
+            const chosen = await choosePerson(cells[i], result).catch(() => null);
+            if (chosen === null) {
+              later.add(nameKey(cells[i])); // not asked again in this scan
+            } else {
+              rememberPick(cells[i], chosen);
+              say(`重新檢查 ${cells[i].first} ${cells[i].last} ${monthDay(cells[i].date)}… ${i + 1}／${cells.length}`);
+              result = await ask("scan", located(cells[i]));
+            }
+          }
           if (result.state === "unknown" && result.matches > 1 && state.status[i] !== "problem") {
             state.status[i] = "pick"; state.notes[i] = []; pick++;
           } else if (result.state === "same") { state.status[i] = "done"; state.notes[i] = []; done++; }
