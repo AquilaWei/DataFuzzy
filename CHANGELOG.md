@@ -3,6 +3,17 @@
 All notable changes to this project are documented here.
 Versions follow `MAJOR.MINOR.PATCH`: MINOR for tested new features, PATCH for bug fixes.
 
+## [0.7.0.37.31] - 2026-12-05
+
+TheraNote 分支測試版，尚待實機驗收。本次不建立 tag、不發佈。
+
+### 變更
+- ACE Group Size 填同一時段有上課的人數（兩位都上課填 2，只有一位填 1）；沒上課的學生只填 Group、不填 Group Size；計畫是 Group 但病歷選 Individual 的學生，和同時段的 Group 學生算同一組。
+- 病歷的模式選 Group 時，服務類型只能選 Absent Student、Direct Therapy Time、Make-Up、School Not in Session、Therapist Absent、Unavailable Student；既有的 Group 病歷若是其他類型，自動改成 Individual 的同一類型。
+
+### 新增
+- Chrome 擴充功能：ACE 清單有同名同姓的學生時標「需選人」，讓你打開檢查後選擇是哪一位，這次的填寫檔都用你選的那一位；換別週的檔案時再選一次。
+
 ## [0.7.0.37.30] - 2026-12-05
 
 TheraNote 分支測試版，尚待實機驗收。本次不建立 tag、不發佈。
