@@ -3,6 +3,16 @@
 All notable changes to this project are documented here.
 Versions follow `MAJOR.MINOR.PATCH`: MINOR for tested new features, PATCH for bug fixes.
 
+## [0.7.0.37.30] - 2026-12-05
+
+TheraNote 分支測試版，尚待實機驗收。本次不建立 tag、不發佈。
+
+### 新增
+- 交接 Excel 表頭的 Frequency 下一行加上 Service type（Group 或 Individual）。
+- 一個人上 group 的治療（同一天同一開始時間沒有其他學生一起上課），病歷的中英文追蹤第一行自動加上 `No appropriate student to group with.`；每次病歷或基本資訊存檔都重新檢查，有了同時段的 Group 病歷就自動拿掉。ACE 不再另外加這句，直接用英文追蹤。
+- ACE 填寫檔改成一次一週，從下拉選單選週一到週日；Group 字母整週連續排（A、B、C…），下一週重新從 A 開始。
+- Chrome 擴充功能：載入填寫檔後自動掃描 ACE，只有已填過但和 TheraNote 不同的格子需要你決定是否覆蓋；新增「從 [週幾] 開始填」選單。
+
 ## [0.7.0.37.29] - 2026-11-28
 
 TheraNote 分支測試版，尚待實機驗收。本次不建立 tag、不發佈。

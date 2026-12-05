@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/AquilaWei/DataFuzzy/actions/workflows/ci.yml/badge.svg)](https://github.com/AquilaWei/DataFuzzy/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/AquilaWei/DataFuzzy/graph/badge.svg)](https://codecov.io/gh/AquilaWei/DataFuzzy)
-![Version](https://img.shields.io/badge/version-0.7.0.37.29-blue)
+![Version](https://img.shields.io/badge/version-0.7.0.37.30-blue)
 ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
@@ -23,7 +23,7 @@
 每份病歷另有「活動」欄記錄當天的治療活動與手段，只留在本機、不參與匯出與貼回。活動欄會隨內容自動長高，整頁（基本資訊、活動、病歷）可上下捲動，內容再多也不會擠壓下方的病歷；對照兩份病歷時，兩邊的活動欄同高。
 在病歷卡片或日期清單上按右鍵可刪除病歷（警告視窗預設是「取消」，要按「刪除」才會刪掉），日期清單的右鍵選單也能「複製英文病歷」；在學生名單上按右鍵可刪除學生與其所有病歷（都會先警告，無法復原）。學生姓名、病歷日期填錯時，按旁邊的 ✎ 修改。點兩下「中文」或「English」分頁可複製該語言的記錄與追蹤。編輯病歷時按「對照其他病歷」，可從最近的上一次往前挑一份同一位學生的病歷，並排顯示在右邊；學生基本資訊仍留在最上方，兩份病歷的日期、時間、活動與內容逐列對齊。同一位學生同一天可以有多份病歷（例如上午、下午各一次）。按「預約下次治療」會新增七天後同一時段的病歷（例如這週一 10:00 → 下週一 10:00，沿用模式與服務類型），並和原本那份左右對照；重複按不會多出第二份。這個按鈕只出現在這位學生最新的一份病歷上。下拉選單和日期欄只能點擊修改，滑鼠滾輪滑過時會捲動頁面，不會誤改選項。
 **Excel 匯出**有兩種模式。**交接模式**依學校表單格式產生檔案：選日期區間後，用「地點 → 學生」下拉選單把要匯出的學生加入名單（或「加入此地點全部」），
-每位學生一個檔案（`姓名-開始日期至結束日期.xlsx`），只含所選地點的病歷，每次一列：日期、時段（如 9:30-10:00）、Session Type（模式＋服務類型，如 `Individual - Direct Therapy Time`）、活動、Comment（英文記錄；有追蹤時空一行接 `* **Follow-up:** …`），以及每個目標一欄的分數（Goal 1、Goal 2…，欄數依學生的目標數量增減；從 met、not met、not addressed 選一個，沒選的顯示 --）。期間內跨了新的 IEP/504 日期或新學年時，同一個檔案會分成多個頁籤，各用當時的計畫日期與目標，頁籤名稱如 `2026-2027_IEP 10∕29∕26`。**Progress Report 模式**選一個日期，產生 `Progress Report-日期.xlsx`：每個地點（依基本資訊的地點）一個分頁，列出所有啟用中學生在那天有效計畫的每個 goal（Name、Goal、Progress 三欄，有三個 goal 就三列，名字合併成一格），Progress 欄先填入 goal 原文方便直接修改。匯出資料夾設定一次即會記住。
+每位學生一個檔案（`姓名-開始日期至結束日期.xlsx`），只含所選地點的病歷，每次一列：日期、時段（如 9:30-10:00）、Session Type（模式＋服務類型，如 `Individual - Direct Therapy Time`）、活動、Comment（英文記錄；有追蹤時空一行接 `* **Follow-up:** …`），以及每個目標一欄的分數（Goal 1、Goal 2…，欄數依學生的目標數量增減；從 met、not met、not addressed 選一個，沒選的顯示 --）。期間內跨了新的 IEP/504 日期或新學年時，同一個檔案會分成多個頁籤，各用當時的計畫日期與目標，頁籤名稱如 `2026-2027_IEP 10∕29∕26`。表頭的 Frequency 下一行是 Service type（`Group` 或 `Individual`，依那份計畫）。**Progress Report 模式**選一個日期，產生 `Progress Report-日期.xlsx`：每個地點（依基本資訊的地點）一個分頁，列出所有啟用中學生在那天有效計畫的每個 goal（Name、Goal、Progress 三欄，有三個 goal 就三列，名字合併成一格），Progress 欄先填入 goal 原文方便直接修改。匯出資料夾設定一次即會記住。
 交接模式匯出前會檢查所選學生的病歷：有缺時間、目標表現、活動、記錄、追蹤，或只有中文還沒有英文的，**不會匯出**，改列出「有病歷還沒填完整」清單（見下方 ACE 填寫檔）。
 每份病歷在時間下方選 **模式**（Individual 對應 ACE 的 Direct Time、Group 對應 Group Time）和 **服務類型**（ACE 的名稱，預設 Direct Therapy Time）。兩種模式都有 Absent Student、Direct Therapy Time、Make-Up、School Not in Session、Therapist Absent、Unavailable Student、Consult、Collaboration、Home Program、IEP Meeting/Meeting、Progress Report、Scheduling；只有 Individual 有 Annual IEP Report、Evaluation、Re-Evaluation、Screen、Student Observation；Grade 是 Pre-School 的學生，Individual 另有 No-Show（之後 Grade 改了，已經是 No-Show 的病歷仍保留）。下方顯示哪些欄位依服務類型而定：
 
@@ -53,7 +53,7 @@ uv run theranote
 - **學生姓名**：新增學生時分成「名」（必填）和「姓」（選填，用來區分同名的學生）。
   匯出時以名為主換代號，病歷寫「Emma」貼回就是「Emma」，寫全名「Emma Wang」才還原成全名。
   舊學生的姓名整個存在「名」欄，按 ✎ 把姓移到「姓」欄後才會照這個方式處理。
-- **ACE 自動填寫**：側邊欄「ACE 填寫檔」選一週（預設本週一到週日），存成 `TheraNote-ACE-<週一>.json`，存放資料夾按「選擇資料夾…」設定一次即會記住（沒設定時存到「下載」）。
+- **ACE 自動填寫**：側邊欄「ACE 填寫檔」從下拉選單選一週（週一到週日，一次只能一週，預設本週；可選前 8 週到後 2 週），存成 `TheraNote-ACE-<週一>.json`，存放資料夾按「選擇資料夾…」設定一次即會記住（沒設定時存到「下載」）。
   存檔前若有病歷還沒填完整（缺英文、缺時間、Group 缺開始時間，Pre-School 學生的病歷 KeepCurrent 需要開始時間），**不會存檔**，
   改在主視窗旁開一個「有病歷還沒填完整」清單（日期、時間、學生、缺什麼）：點兩下就打開那份病歷補齊，清單一直留著，
   補好的會即時標成「✓ 已補齊」；全部補齊後按「回到 ACE 填寫檔」重新存檔（Excel 交接也一樣，按「回到 Excel 匯出」，日期和學生名單都會保留）。
@@ -63,19 +63,24 @@ uv run theranote
   面板按「填這一格」會打開該學生那天的 Edit Therapist Time 視窗並填好 Direct／Group／Indirect，
   **由你檢查後自己按 Save Changes**（按 Cancel 會標記為跳過），存好才換下一格。
   依服務類型填的內容與 `src/datafuzzy/ot/ace_mapping.py` 一致：Direct Therapy Time／Make-Up 填分鐘、時間、
-  Comments on Log（英文追蹤）、Data Towards Goals（英文記錄）、Underlying Deficits，Group 另填 Group（A、B…）與 Group Size；
+  Comments on Log（英文追蹤）、Data Towards Goals（英文記錄）、Underlying Deficits，Group 另填 Group 與 Group Size；
+  Group 字母以整週排序：依日期、開始時間從 A 依序往後（週一 A、B，週二接著 C…），同一天同一開始時間的 Group 病歷共用同一個字母，下一週的檔案重新從 A 開始（超過 26 組時那一組標「要手動」）；
   Collaboration、Home Program、IEP Meeting/Meeting、Progress Report、Scheduling 只填 Indirect 該類型一列（分鐘數＝結束減開始），不加 Documentation；
   Unavailable Student 的分鐘數一律填 0（不論病歷時間）。Direct Therapy Time、Make-Up、Absent Student、Unavailable Student、School Not in Session、Therapist Absent 每份病歷加 Documentation 5 分（同一天兩份病歷就兩列），MA billing 學生的治療再加 MA ACCESS Billing 5 分；
   Annual IEP Report、Evaluation、Re-Evaluation、Screen、Student Observation、No-Show 不加 Documentation。
   No-Show 填在 Direct Time（ACE 名稱 `No Show`），分鐘數＝結束減開始。
-  學生當天的計畫是 Group、但治療病歷是 Individual 時，改填在 Group Time，自成一組（人數 1），
-  Comments on Log 第一行是 `No appropriate student to group with.`，換行後才是英文追蹤，而且不加 MA ACCESS Billing。
+  學生當天的計畫是 Group、但治療病歷是 Individual 時，改填在 Group Time，自成一組（人數 1），而且不加 MA ACCESS Billing。
   Group 病歷也一樣：同一天、同一開始時間的組裡只有一位學生有上課（其他人 Unavailable、Absent 等）時，
-  那位學生的治療照上面加註、不加 MA ACCESS Billing。Group Size 只算有上課的學生（全組都沒來時填 1）。
+  那位學生的治療不加 MA ACCESS Billing；同時段有其他學生一起上課時，MA billing 學生照常加。
+  這種「一個人上 group」的治療，**病歷本身**的中英文追蹤第一行會自動加上 `No appropriate student to group with.`：
+  每次病歷或基本資訊存檔時，系統都會重新檢查那天同一開始時間的病歷，之後新增了同時段的 Group 病歷，這行就自動拿掉，
+  那位學生改了時間、刪掉或延期時也會再加回來。ACE 的 Comments on Log 直接用英文追蹤（已含這句），不另外再加；
+  送去翻譯的中文不含這句，貼回後會自動補上；只有這句的追蹤仍算「還沒填追蹤」。Group Size 只算有上課的學生（全組都沒來時填 1）。
   當天計畫是 Group 的學生，Absent Student、School Not in Session、Therapist Absent、Unavailable Student
   即使病歷是 Individual，也填在 Group Time，和同一時間的組同一個 Group。
   Consult、缺英文、缺時間的格子會標「要手動」，不自動填；週次不對、名單找不到學生時也會停下。
-  選好填寫檔後會先待機，不會自動動作；按「掃描 ACE」才比對：ACE 已經有資料的格子會打開讀取、和填寫檔比對後按 Cancel 關閉（不改任何資料），一致的標成「已完成」，不一致的標成「需確認」並列出哪裡不同，空的格子照原本「待填」；可以隨時再按一次重新比對。也可以不掃描，直接選一格按「填這一格」。在清單上點任一格，就會自動在 ACE 打開那一格的視窗方便檢查（不填任何資料），看完按 Cancel；再點別格會先關掉前一個。
+  選好填寫檔後會**自動先掃描 ACE**（ACE 顯示的週要和檔案相同，不同時請切換週次後按「掃描 ACE」）：ACE 已經有資料的格子會打開讀取、和填寫檔比對後按 Cancel 關閉（不改任何資料），已經填過且一致的標成「已完成」，空的格子是「待填」，**只有 ACE 已有資料但和 TheraNote 不同的**標成「需確認」並列出哪裡不同，面板上方會寫出共幾格，輪到時讓你選擇覆蓋或保留；可以隨時再按「掃描 ACE」重新比對。
+  面板的「從 [週幾] 開始填」可以選從這週的哪一天開始：自動往下一格時只找那一天以後的格子，選好就打開那天第一個待填的格子；更早的格子變灰色，仍可在清單點開手動處理。在清單上點任一格，就會自動在 ACE 打開那一格的視窗方便檢查（不填任何資料），看完按 Cancel；再點別格會先關掉前一個。
   已在 ACE 打開檢查的那一格按「填這一格」，直接在同一個視窗填，不重開。
   ACE 那格已有資料時，會跳出對話框，左右並排「ACE 現在」和「TheraNote（準備填入）」逐欄對照，黃底標出不同的地方（只有 ACE 有、取代後會刪除的資料，或 ACE 沒有、取代後會新增的也會標出）；選「取代成 TheraNote 的資料」會先刪掉 ACE 視窗裡原有的資料再填入（按 Save Changes 才真的刪除，按 Cancel 原資料不變；已核准而 ACE 不讓刪的資料會停下請你手動處理），選「保留 ACE 原本的資料」會按 Cancel 關掉 ACE 視窗、不改任何資料，這格標記為跳過。
   每處理完一格（存好、按 Cancel、跳過或保留），面板會自動在 ACE 打開下一個「待填」或「需確認」的格子（等週表重新載入後才找），不用自己一個個找。面板可以拖曳標題列移動，位置會記住。
