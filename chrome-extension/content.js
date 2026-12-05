@@ -13,12 +13,15 @@
     no_english: "還沒有英文記錄或追蹤",
     no_times: "缺開始／結束時間",
     no_group: "Group 病歷缺開始時間，無法分組",
+    too_many_groups: "這週超過 26 組（Group Z 之後），請手動選 Group",
   };
   const STATUS = {todo: "待填", filling: "填寫中", saved: "已存", skipped: "跳過", problem: "要手動",
     done: "已完成", check: "需確認"};
   const WAITING = ["todo", "check"]; // the cells still to go through, one by one
 
-  let state = null; // {file: {...}, status: [..per cell], notes: [..per cell], current: index}
+  // {file: {...}, status: [..per cell], notes: [..per cell], current: index,
+  //  startDay: "2026-11-11", the day to fill from (cells before it are left for the user)}
+  let state = null;
   let scanning = false;
 
   // --- talking to page.js ----------------------------------------------------------
@@ -86,10 +89,28 @@
     state.current = nextTodo(0);
   }
 
+  // The next cell still to go through, from index `from` on (then from the top), on or after
+  // the day picked to fill from; -1 when none is left.
   function nextTodo(from) {
-    const i = state.status.findIndex((s, i) => i >= from && WAITING.includes(s));
-    return i >= 0 ? i : state.status.findIndex((s) => WAITING.includes(s));
+    const waiting = (s, i) => WAITING.includes(s) && !(state.startDay && state.file.cells[i].date < state.startDay);
+    const i = state.status.findIndex((s, i) => i >= from && waiting(s, i));
+    return i >= 0 ? i : state.status.findIndex(waiting);
   }
+
+  // The file's days, Monday to Sunday: ["2026-11-09", …].
+  function weekDays() {
+    const [y, m, d] = state.file.week[0].split("-").map(Number);
+    const last = state.file.week[1];
+    const days = [];
+    for (let day = new Date(Date.UTC(y, m - 1, d)); ; day.setUTCDate(day.getUTCDate() + 1)) {
+      const iso = day.toISOString().slice(0, 10);
+      if (iso > last || days.length >= 31) break;
+      days.push(iso);
+    }
+    return days;
+  }
+  const WEEKDAYS = "日一二三四五六";
+  const dayLabel = (iso) => `週${WEEKDAYS[new Date(`${iso}T12:00:00Z`).getUTCDay()]} ${monthDay(iso)}`;
 
   // "11/9" for the file's first day, to compare with ACE's "monday 11/9".
   function monthDay(iso) {
@@ -124,6 +145,9 @@
     ul.cells{list-style:none;margin:0;padding:0;border-top:1px solid #eee}
     ul.cells li{display:flex;gap:6px;padding:4px 2px;border-bottom:1px solid #eee;cursor:pointer}
     ul.cells li.on{background:#eef6f6}
+    ul.cells li.before .who{color:#9aa1a6}
+    .from{display:flex;align-items:center;gap:6px}
+    .from select{font:inherit;padding:2px 4px}
     ul.cells .who{flex:1}
     .badge{font-size:11px;padding:1px 6px;border-radius:9px;background:#e8eaed;white-space:nowrap}
     .badge.saved{background:#d7f0dc;color:#1b5e20}.badge.problem{background:#fdecea;color:#8a1c12}
@@ -160,6 +184,8 @@
         <button class="act" id="clear">清除</button>
         <input type="file" id="file" accept=".json,application/json" class="hidden">
       </div>
+      <label class="from hidden" id="fromRow" title="自動往下一格時，只從這一天以後的格子找；更早的格子仍可在列表點開">從
+        <select id="from"></select> 開始填</label>
       <div class="current hidden" id="current"></div>
       <ul class="cells" id="cells"></ul>
     </div>
@@ -187,13 +213,26 @@
     $("pick").disabled = scanning;
     $("cells").replaceChildren();
     $("current").classList.toggle("hidden", !has || state.current < 0);
+    $("fromRow").classList.toggle("hidden", !has);
+    if (has) {
+      const days = weekDays();
+      $("from").replaceChildren(...days.map((iso) => {
+        const option = document.createElement("option");
+        option.value = iso;
+        option.textContent = dayLabel(iso);
+        return option;
+      }));
+      $("from").value = state.startDay && days.includes(state.startDay) ? state.startDay : days[0];
+      $("from").disabled = scanning;
+    }
     if (!has) {
       say("在 TheraNote 按「ACE 填寫檔」存一週的檔案，再到這裡選擇它。");
       return;
     }
     state.file.cells.forEach((cell, i) => {
       const li = document.createElement("li");
-      li.className = i === state.current ? "on" : "";
+      li.className = [i === state.current ? "on" : "",
+        state.startDay && cell.date < state.startDay ? "before" : ""].join(" ").trim();
       const who = document.createElement("span");
       who.className = "who";
       who.textContent = `${monthDay(cell.date)} ${cell.first} ${cell.last}`;
@@ -205,7 +244,8 @@
       $("cells").append(li);
     });
     if (state.current >= 0) renderCurrent(state.file.cells[state.current], state.status[state.current]);
-    const left = state.status.filter((s) => WAITING.includes(s)).length;
+    const left = state.status.filter((s, i) => WAITING.includes(s)
+      && !(state.startDay && state.file.cells[i].date < state.startDay)).length;
     if (!$("msg").dataset.keep) say(left ? `還有 ${left} 格待填。` : "全部處理完了。填完請刪除下載的填寫檔。");
     delete $("msg").dataset.keep;
   }
@@ -433,7 +473,7 @@
     }
   }
 
-  // On the user's word only (the 掃描 ACE button), never on loading a file. Each cell ACE already has entries in is opened, compared with
+  // Right after a file is loaded, and again on the 掃描 ACE button. Each cell ACE already has entries in is opened, compared with
   // the file and closed again with Cancel. The same entries mark it done, other entries mark it
   // for checking (with what differs), and an empty cell stays as it was.
   async function scanAll() {
@@ -465,8 +505,9 @@
       }
       state.current = nextTodo(0);
       $("msg").dataset.keep = "1";
-      const left = state.status.filter((s) => WAITING.includes(s)).length;
-      say(`${stopped ? "掃描未完成" : "掃描完成"}：${done} 格和 ACE 一致（已完成），${check} 格 ACE 有資料但不同（需確認），還有 ${left} 格要一個個處理。`
+      const left = state.status.filter((s) => s === "todo").length;
+      say(`${stopped ? "掃描未完成" : "掃描完成"}：${done} 格已經填過且和 TheraNote 一致（已完成），${left} 格還沒填（待填）。`
+        + (check ? `\n⚠ ${check} 格 ACE 已經有資料但和 TheraNote 不同（需確認）：輪到那一格時會讓你選擇要覆蓋或保留。` : "")
         + (stopped ? `\n${stopped}\n其餘的格子照原本的狀態，處理好後可以再按「掃描 ACE」。` : ""), Boolean(stopped));
     } catch (error) {
       $("msg").dataset.keep = "1";
@@ -498,13 +539,28 @@
       openFile(await f.text());
       await save();
       $("msg").dataset.keep = "1";
-      say(`已載入 ${state.file.cells.length} 格。按「掃描 ACE」先比對 ACE 已有的資料，或選一格按「填這一格」。`);
+      say(`已載入 ${state.file.cells.length} 格，先掃描 ACE 已有的資料…`);
       render();
+      await scanAll(); // which cells are filled already, and which differ from the file
     } catch (error) {
       say(error.message, true);
     }
   });
   $("scan").addEventListener("click", () => scanAll());
+  $("from").addEventListener("change", () => {
+    if (!state || scanning) return;
+    state.startDay = $("from").value;
+    const i = nextTodo(0);
+    if (i < 0) {
+      state.current = i;
+      save();
+      $("msg").dataset.keep = "1";
+      say(`${dayLabel(state.startDay)} 以後沒有待填的格子了。`);
+      render();
+      return;
+    }
+    showCell(i, `從 ${dayLabel(state.startDay)} 開始。\n`);
+  });
   $("clear").addEventListener("click", async () => {
     if (!confirm("清除載入的填寫檔和進度？（ACE 裡已存的資料不受影響）")) return;
     state = null;

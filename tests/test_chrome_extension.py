@@ -163,3 +163,15 @@ def test_an_absence_entered_with_no_minutes_is_the_same_as_zero():
 
 def test_keepcurrent_lists_write_dates_month_first():
     assert run_match('TheraNoteKcMatch.usDate("2026-11-03")') == "11/03/2026"
+
+
+def test_the_ace_panel_explains_every_problem_a_cell_can_have():
+    import re
+
+    from datafuzzy.ot import ace_export
+
+    codes = {ace_export.MANUAL_TYPE, ace_export.NO_ENGLISH, ace_export.NO_TIMES, ace_export.NO_GROUP,
+             ace_export.TOO_MANY_GROUPS}
+    source = (ROOT / "chrome-extension" / "content.js").read_text()
+    block = source[source.index("const PROBLEMS = {"):source.index("};", source.index("const PROBLEMS = {"))]
+    assert codes <= set(re.findall(r"^\s*(\w+):", block, re.MULTILINE))
