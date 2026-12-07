@@ -3,6 +3,13 @@
 All notable changes to this project are documented here.
 Versions follow `MAJOR.MINOR.PATCH`: MINOR for tested new features, PATCH for bug fixes.
 
+## [0.7.0.37.33] - 2026-12-07
+
+TheraNote 分支測試版，尚待實機驗收。本次不建立 tag、不發佈。
+
+### 變更
+- 「預約下次治療」改依學生資料的每週治療時段：例如設定 Tue 9:00–9:30，就預約下一個最近的星期二 9:00–9:30；服務類型固定為 Direct Therapy Time，Individual 或 Group 依學生資料的計畫決定。學生資料沒有填每週時段時不會預約，並以紅字提醒先完成學生資料。
+
 ## [0.7.0.37.32] - 2026-12-05
 
 TheraNote 分支測試版，尚待實機驗收。本次不建立 tag、不發佈。
