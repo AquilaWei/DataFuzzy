@@ -229,7 +229,10 @@ ENGLISH = {
     "目標表現": "Goal scores",
     "-- 表示沒有記錄": "-- means not recorded",
     "預約下次治療": "Book next session",
-    "新增七天後同一時段的病歷，和這份並排顯示": "Add a chart for the same time seven days later and show it beside this one",
+    "依學生資料的每週時段，新增下一次 Direct Therapy Time 病歷，和這份並排顯示":
+        "Add a Direct Therapy Time chart for the student's next weekly session and show it beside this one",
+    "請先在學生資料填寫每週治療時段（星期、時間）與服務類型（Individual / Group），才能預約下次治療":
+        "Fill in the student's weekly session times (day, time) and service type (Individual / Group) in the profile before booking the next session",
     "（基本資料還沒有目標）": "(No goals in the profile yet)",
     "（未填日期）": "(no date)",
     "每個月的治療分鐘數": "Therapy minutes a month",

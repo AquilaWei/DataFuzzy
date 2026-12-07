@@ -183,6 +183,7 @@ def test_second_record_on_same_day_is_a_new_one(qtbot, store):
 def test_booking_the_next_session_opens_it_beside_the_chart_it_came_from(qtbot, store):
     window = make_window(qtbot, store)
     student_id = window.add_student("王小明")
+    store.set_profile(student_id, StudentProfile(sessions=(Session(3, "10:00", "10:30"),)))
     first = window.new_record(student_id, OCT_1)
     window.editor.book_btn.click()
     [booked] = store.student_records_on(student_id, date(2026, 10, 8))
@@ -920,6 +921,7 @@ def test_comparing_or_booking_opens_no_window_of_its_own(qtbot, store):
     full-screen TheraNote out of full screen."""
     window = make_window(qtbot, store)
     student_id = window.add_student("王小明")
+    store.set_profile(student_id, StudentProfile(sessions=(Session(3, "10:00", "10:30"),)))
     first = window.new_record(student_id, OCT_1)
     window.close_editor()
     second = window.new_record(student_id, date(2026, 10, 8))

@@ -4,7 +4,7 @@ import pytest
 from PySide6.QtCore import QEvent
 from PySide6.QtGui import QFocusEvent, QGuiApplication, QTextCursor
 
-from datafuzzy.ot.db import Plan, RecordStore, StudentProfile
+from datafuzzy.ot.db import Plan, RecordStore, Session, StudentProfile
 from datafuzzy.ot.ui.editor import RecordEditor
 
 KEY = bytes(range(32))
@@ -270,10 +270,33 @@ def test_compare_list_puts_an_earlier_session_the_same_day_first(qtbot, store, r
 
 
 def test_booking_the_next_session_asks_the_window(qtbot, store, record):
+    store.set_profile(record.student_id, StudentProfile(sessions=(Session(1, "09:00", "09:30"),)))
     editor = make_editor(qtbot, store, record)
     with qtbot.waitSignal(editor.book_next) as booked:
         editor.book_btn.click()
     assert booked.args == [record.id]
+
+
+def test_booking_with_session_times_shows_no_warning(qtbot, store, record):
+    store.set_profile(record.student_id, StudentProfile(sessions=(Session(1, "09:00", "09:30"),)))
+    editor = make_editor(qtbot, store, record)
+    editor.book_btn.click()
+    assert editor.book_warning.isHidden()
+
+
+def test_booking_without_session_times_in_the_profile_warns_in_red_and_asks_nothing(qtbot, store, record):
+    editor = make_editor(qtbot, store, record)
+    with qtbot.assertNotEmitted(editor.book_next):
+        editor.book_btn.click()
+    assert not editor.book_warning.isHidden()
+
+
+def test_the_booking_warning_goes_once_the_profile_has_session_times(qtbot, store, record):
+    editor = make_editor(qtbot, store, record)
+    editor.book_btn.click()
+    store.set_profile(record.student_id, StudentProfile(sessions=(Session(1, "09:00", "09:30"),)))
+    editor.show_profile()
+    assert editor.book_warning.isHidden()
 
 
 def test_booking_is_offered_on_the_latest_chart_only(qtbot, store, record):

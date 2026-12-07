@@ -36,7 +36,7 @@ from ...core.pipeline import Pipeline
 from ...ui.model_manager import ModelManager
 from .. import APP_NAME
 from ..ace_export import fill_issues
-from ..db import RecordStore, Student, StudentProfile
+from ..db import NoSessionTimes, RecordStore, Student, StudentProfile
 from .about import AboutDialog
 from .date_view import DayRecordsView, MarkedCalendar, to_date, to_qdate
 from .editor import RecordEditor
@@ -580,11 +580,18 @@ class TheraNoteWindow(QMainWindow):
         self.refresh_after_change()
         return True
 
-    def book_next(self, record_id: int) -> int:
-        """Book the session a week after a record (see RecordStore.book_next_visit) and open it,
-        with the record it was booked from beside it. Returns the new record's id."""
-        self.close_editor()  # the open chart is saved before its times are copied
-        booked = self.store.book_next_visit(record_id)
+    def book_next(self, record_id: int) -> int | None:
+        """Book the student's next weekly session after a record (see RecordStore.book_next_visit)
+        and open it, with the record it was booked from beside it. Returns the new record's id,
+        or None when the profile has no session times (the chart then says so in red)."""
+        self.flush()  # the open chart's day and start time decide which session is next
+        try:
+            booked = self.store.book_next_visit(record_id)
+        except NoSessionTimes:
+            if self.editor is not None:
+                self.editor.show_book_warning()
+            return None
+        self.close_editor()
         self.refresh_after_change()
         self.open_record(booked.id, fresh=True)
         self.editor.show_compare(record_id)

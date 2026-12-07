@@ -549,6 +549,28 @@ class NotFound(LookupError):
     """No student, record or batch with that id."""
 
 
+class NoSessionTimes(LookupError):
+    """The student's profile has no weekly session times to book the next session at."""
+
+
+def next_session(sessions: Iterable[Session], after_day: date, after_start: str = "") -> tuple[date, Session] | None:
+    """The first weekly session after `after_day` at `after_start` ("HH:MM"; "" counts as the
+    start of the day), as (its day, the session): later that same day or within the next
+    seven days. Sessions without a start time are skipped; None when none is left."""
+    slots = []
+    for session in sessions:
+        if not session.start:
+            continue
+        ahead = (session.weekday - after_day.weekday()) % 7
+        if ahead == 0 and session.start <= after_start:
+            ahead = 7
+        slots.append((after_day + timedelta(days=ahead), session.start, session))
+    if not slots:
+        return None
+    day, _, session = min(slots, key=lambda slot: slot[:2])
+    return day, session
+
+
 class RecordStore:
     """Encrypted chart book. Safe to use from worker threads (calls are serialised).
 
@@ -839,20 +861,28 @@ class RecordStore:
         return self._records("student_id = ? AND visit_date = ?", (student_id, day.isoformat()),
                              "start_time, id")
 
-    def book_next_visit(self, record_id: int, days: int = 7) -> Record:
-        """A record for the next session, `days` after this one: the same student, start and end
-        time, mode and service type, at the student's location now. If the student already has a
+    def book_next_visit(self, record_id: int) -> Record:
+        """A Direct Therapy Time record for the student's next weekly session after this record
+        (see next_session): that session's day, start and end, individual or group as the plan
+        in effect that day says, at the student's location now. If the student already has a
         record then that starts at the same time, it is returned instead, so booking twice makes
-        one. Raises NotFound for an unknown record."""
+        one. Raises NotFound for an unknown record, NoSessionTimes when the profile has no
+        weekly session times."""
         with self._lock:
             record = self.get_record(record_id)
-            day = record.visit_date + timedelta(days=days)
+            profile = self.get_profile(record.student_id)
+            found = next_session(profile.sessions, record.visit_date, record.start_time)
+            if found is None:
+                raise NoSessionTimes(f"student {record.student_id}")
+            day, session = found
             for booked in self.student_records_on(record.student_id, day):
-                if booked.start_time == record.start_time:
+                if booked.start_time == session.start:
                     return booked
+            mode = "group" if profile.plan_on(day).group else "individual"
             return self.add_record(record.student_id, day, self.student_location(record.student_id),
-                                   start_time=record.start_time, end_time=record.end_time,
-                                   session_type=record.session_type, session_mode=record.session_mode)
+                                   start_time=session.start,
+                                   end_time=session.end or default_end_time(session.start),
+                                   session_type=DIRECT_THERAPY, session_mode=mode)
 
     def _record(self, row: tuple) -> Record:
         return Record(row[0], row[1], date.fromisoformat(row[2]),

@@ -9,6 +9,7 @@ from datafuzzy.ot import APP_NAME
 from datafuzzy.ot.crypto import Cipher, DecryptionError
 from datafuzzy.ot.db import (
     DB_ENV,
+    NoSessionTimes,
     NotFound,
     Plan,
     RecordStore,
@@ -16,6 +17,7 @@ from datafuzzy.ot.db import (
     StudentProfile,
     default_db_path,
     default_end_time,
+    next_session,
     parse_plan_date,
     split_goals,
     types_for,
@@ -199,21 +201,58 @@ def test_a_days_records_of_a_student_are_newest_session_first(store):
     assert [r.id for r in store.records_for_student(student.id)] == [afternoon.id, morning.id]
 
 
-def test_booking_the_next_visit_makes_one_a_week_later_at_the_same_time(store):
+TUE_9 = Session(1, "09:00", "09:30")
+THU_14 = Session(3, "14:00", "14:40")
+OCT_6_TUE = date(2026, 10, 6)
+
+
+def test_booking_the_next_visit_takes_the_next_weekly_session_of_the_profile(store):
     student = store.add_student("王小明")
-    store.set_profile(student.id, StudentProfile(location="B校"))
-    record = store.add_record(student.id, date(2026, 10, 5), "A校", "中文", start_time="10:00",
-                              end_time="10:30", session_mode="group", session_type="Make-Up",
-                              goal_scores=("met",))
+    store.set_profile(student.id, StudentProfile(location="B校", sessions=(TUE_9,)))
+    record = store.add_record(student.id, OCT_6_TUE, "A校", "中文", start_time="09:00", goal_scores=("met",))
     booked = store.book_next_visit(record.id)
     assert (booked.visit_date, booked.start_time, booked.end_time, booked.session_mode, booked.session_type) == (
-        date(2026, 10, 12), "10:00", "10:30", "group", "Make-Up")
+        date(2026, 10, 13), "09:00", "09:30", "individual", "Direct Therapy Time")
     assert (booked.location, booked.zh_text, booked.goal_scores) == ("B校", "", ())
+
+
+def test_booking_the_next_visit_of_a_group_plan_makes_a_group_chart(store):
+    student = store.add_student("王小明")
+    store.set_profile(student.id, StudentProfile(group=True, sessions=(TUE_9,)))
+    record = store.add_record(student.id, OCT_6_TUE, start_time="09:00")
+    assert store.book_next_visit(record.id).session_mode == "group"
+
+
+def test_booking_the_next_visit_takes_a_later_weekday_of_the_same_week(store):
+    student = store.add_student("王小明")
+    store.set_profile(student.id, StudentProfile(sessions=(TUE_9, THU_14)))
+    record = store.add_record(student.id, OCT_6_TUE, start_time="09:00")
+    booked = store.book_next_visit(record.id)
+    assert (booked.visit_date, booked.start_time, booked.end_time) == (date(2026, 10, 8), "14:00", "14:40")
+
+
+def test_booking_the_next_visit_does_not_copy_the_charts_mode_and_type(store):
+    student = store.add_student("王小明")
+    store.set_profile(student.id, StudentProfile(sessions=(TUE_9,)))
+    record = store.add_record(student.id, OCT_6_TUE, start_time="11:00", end_time="11:45",
+                              session_mode="group", session_type="Make-Up")
+    booked = store.book_next_visit(record.id)
+    assert (booked.start_time, booked.end_time, booked.session_mode, booked.session_type) == (
+        "09:00", "09:30", "individual", "Direct Therapy Time")
+
+
+def test_booking_the_next_visit_without_session_times_raises_and_adds_nothing(store):
+    student = store.add_student("王小明")
+    record = store.add_record(student.id, OCT_6_TUE, start_time="09:00")
+    with pytest.raises(NoSessionTimes):
+        store.book_next_visit(record.id)
+    assert len(store.records_for_student(student.id)) == 1
 
 
 def test_booking_the_next_visit_twice_makes_only_one(store):
     student = store.add_student("王小明")
-    record = store.add_record(student.id, date(2026, 10, 5), start_time="10:00")
+    store.set_profile(student.id, StudentProfile(sessions=(TUE_9,)))
+    record = store.add_record(student.id, OCT_6_TUE, start_time="09:00")
     first = store.book_next_visit(record.id)
     assert store.book_next_visit(record.id).id == first.id
     assert len(store.records_for_student(student.id)) == 2
@@ -221,10 +260,20 @@ def test_booking_the_next_visit_twice_makes_only_one(store):
 
 def test_booking_the_next_visit_beside_another_session_that_day_adds_one(store):
     student = store.add_student("王小明")
-    record = store.add_record(student.id, date(2026, 10, 5), start_time="10:00")
-    store.add_record(student.id, date(2026, 10, 12), start_time="14:00")
+    store.set_profile(student.id, StudentProfile(sessions=(TUE_9,)))
+    record = store.add_record(student.id, OCT_6_TUE, start_time="09:00")
+    store.add_record(student.id, date(2026, 10, 13), start_time="14:00")
     store.book_next_visit(record.id)
-    assert len(store.student_records_on(student.id, date(2026, 10, 12))) == 2
+    assert len(store.student_records_on(student.id, date(2026, 10, 13))) == 2
+
+
+def test_the_next_session_can_be_later_the_same_day():
+    assert next_session((TUE_9, Session(1, "13:00", "13:30")), OCT_6_TUE, "09:00") == (
+        OCT_6_TUE, Session(1, "13:00", "13:30"))
+
+
+def test_no_next_session_without_session_start_times():
+    assert next_session((Session(1, "", ""),), OCT_6_TUE) is None
 
 
 def test_a_chart_book_from_before_several_records_a_day_takes_a_second_one(tmp_path):

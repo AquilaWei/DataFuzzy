@@ -45,6 +45,8 @@ from .session_fields import (
     shown_parts,
 )
 from .theme import MISSING
+
+BOOK_WARNING = "請先在學生資料填寫每週治療時段（星期、時間）與服務類型（Individual / Group），才能預約下次治療"
 from .widgets import GrowingTextEdit
 
 AUTOSAVE_MS = 800
@@ -97,7 +99,12 @@ class RecordEditor(QWidget):
         self.compare_btn = QPushButton(tr("對照其他病歷"))
         self.compare_btn.setToolTip(tr("在右邊並排顯示這位學生的另一份病歷"))
         self.book_btn = QPushButton(tr("預約下次治療"))
-        self.book_btn.setToolTip(tr("新增七天後同一時段的病歷，和這份並排顯示"))
+        self.book_btn.setToolTip(tr("依學生資料的每週時段，新增下一次 Direct Therapy Time 病歷，和這份並排顯示"))
+        # Why the next session cannot be booked yet, in red (see request_booking).
+        self.book_warning = QLabel(tr(BOOK_WARNING))
+        self.book_warning.setStyleSheet(f"color: {MISSING}; font-weight: 600;")
+        self.book_warning.setWordWrap(True)
+        self.book_warning.hide()
         self.status = QLabel("")
         self.status.setObjectName("subtle")
         self.missing_label = QLabel("")  # what the chart is missing, in red (see show_missing)
@@ -155,6 +162,7 @@ class RecordEditor(QWidget):
         top.addStretch(1)
         top.addWidget(self.missing_label)
         top.addWidget(self.status)
+        top.addWidget(self.book_warning)
         top.addWidget(self.book_btn)
         top.addWidget(self.compare_btn)
         # Rows are widgets so a comparison beside them can be lined up with them (see show_compare).
@@ -269,7 +277,7 @@ class RecordEditor(QWidget):
         self.date_btn.clicked.connect(lambda: self.change_date())
         self.tabs.tabBarDoubleClicked.connect(self.copy_tab)
         self.compare_btn.clicked.connect(self._show_compare_menu)
-        self.book_btn.clicked.connect(lambda: self.book_next.emit(self.record_id))
+        self.book_btn.clicked.connect(self.request_booking)
         self._show_book_btn()
         self.show_missing()
         self.profile.edit_requested.connect(lambda: self.edit_profile.emit(self.student_id))
@@ -354,6 +362,8 @@ class RecordEditor(QWidget):
         self.profile.show_profile(self.student_name,
                                   replace(profile, location=self.store.student_location(self.student_id)),
                                   self.visit_date)
+        if any(s.start for s in profile.sessions):  # the warning goes once the times are filled in
+            self.book_warning.hide()
 
     def compare_menu(self) -> QMenu:
         """The student's other charts, nearest earlier session first (see compare_candidates)."""
@@ -446,6 +456,18 @@ class RecordEditor(QWidget):
         self.show_missing()
         self.saved.emit(self.record_id)
         return True
+
+    def request_booking(self) -> None:
+        """Ask the window to book the next session, or, when the student's profile has no
+        weekly session times to book it at, say so in red instead."""
+        if any(s.start for s in self.store.get_profile(self.student_id).sessions):
+            self.book_warning.hide()
+            self.book_next.emit(self.record_id)
+        else:
+            self.show_book_warning()
+
+    def show_book_warning(self) -> None:
+        self.book_warning.show()
 
     def _show_book_btn(self) -> None:
         """Booking the next session is offered on the student's latest chart only: from an older
